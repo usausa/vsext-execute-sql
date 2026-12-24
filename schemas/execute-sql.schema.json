@@ -1,0 +1,28 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/usausa/vsext-execute-sql/main/schemas/execute-sql.schema.json",
+  "title": "execute-sql configuration (.execute-sql.json and .execute-sql.json.user)",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "$schema": { "type": "string" },
+    "connections": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "provider": { "enum": [ "sqlite", "sqlserver", "postgres", "mysql" ], "description": "Database of the connection. Required in .execute-sql.json or .execute-sql.json.user." },
+          "connectionString": { "type": "string", "description": "ADO.NET connection string. Required in .execute-sql.json or .execute-sql.json.user. ${env:NAME} is replaced with the environment variable. Relative paths start from the directory of the configuration file." },
+          "confirm": { "enum": [ "withoutWhere", "changes", "never" ], "default": "withoutWhere", "description": "When to confirm before execution. withoutWhere does so for UPDATE and DELETE without WHERE, changes for all SQL that can change data." }
+        }
+      },
+      "default": {},
+      "description": "Connections by name. Each key of a connection in .execute-sql.json.user overrides the same key in .execute-sql.json."
+    },
+    "selectedConnection": { "type": "string", "description": "Name of the connection to use when there are two or more. Visual Studio writes the selected connection to .execute-sql.json.user." },
+    "maxRows": { "type": "integer", "minimum": 0, "maximum": 2147483647, "default": 1000, "description": "Maximum number of rows of each result set in Visual Studio. 0 for unlimited." },
+    "maxCellLength": { "type": "integer", "minimum": 0, "maximum": 2147483647, "default": 65535, "description": "Maximum number of characters of each value in Visual Studio. 0 for unlimited." },
+    "commandTimeout": { "type": "integer", "minimum": 0, "maximum": 2147483647, "default": 0, "description": "Time in seconds to wait for each command. 0 for unlimited." }
+  }
+}

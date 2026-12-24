@@ -22,4 +22,8 @@
     <ProjectReference Include="../BeaverKnife.ExecuteSql.Tools.MySql/BeaverKnife.ExecuteSql.Tools.MySql.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <None Include="..\schemas\*.json" Link="Schemas\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
 </Project>
