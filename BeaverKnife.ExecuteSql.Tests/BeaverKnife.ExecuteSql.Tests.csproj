@@ -1,0 +1,25 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <RootNamespace>BeaverKnife.ExecuteSql</RootNamespace>
+    <IsPackable>false</IsPackable>
+    <UseMicrosoftTestingPlatformRunner>true</UseMicrosoftTestingPlatformRunner>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="xunit.v3.mtp-v2" Version="4.0.4" />
+    <PackageReference Include="Microsoft.Testing.Extensions.CodeCoverage" Version="18.12.0" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../BeaverKnife.ExecuteSql.Core/BeaverKnife.ExecuteSql.Core.csproj" />
+    <ProjectReference Include="../BeaverKnife.ExecuteSql.Tools/BeaverKnife.ExecuteSql.Tools.csproj" />
+    <ProjectReference Include="../BeaverKnife.ExecuteSql.Tools.Sqlite/BeaverKnife.ExecuteSql.Tools.Sqlite.csproj" />
+    <ProjectReference Include="../BeaverKnife.ExecuteSql.Tools.SqlServer/BeaverKnife.ExecuteSql.Tools.SqlServer.csproj" />
+    <ProjectReference Include="../BeaverKnife.ExecuteSql.Tools.Postgres/BeaverKnife.ExecuteSql.Tools.Postgres.csproj" />
+    <ProjectReference Include="../BeaverKnife.ExecuteSql.Tools.MySql/BeaverKnife.ExecuteSql.Tools.MySql.csproj" />
+  </ItemGroup>
+
+</Project>

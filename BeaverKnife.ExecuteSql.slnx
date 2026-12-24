@@ -1,0 +1,24 @@
+<Solution>
+  <Folder Name="/Solution Items/">
+    <File Path=".editorconfig" />
+    <File Path=".gitattributes" />
+    <File Path=".gitignore" />
+    <File Path=".globalconfig" />
+    <File Path="AGENTS.md" />
+    <File Path="CodeCoverage.runsettings" />
+    <File Path="Directory.Build.props" />
+    <File Path="Directory.Build.targets" />
+    <File Path="LICENSE" />
+    <File Path="README.md" />
+    <File Path="BeaverKnife.ExecuteSql.sln.DotSettings" />
+  </Folder>
+  <Project Path="BeaverKnife.ExecuteSql.Core/BeaverKnife.ExecuteSql.Core.csproj" />
+  <Project Path="BeaverKnife.ExecuteSql.Tools/BeaverKnife.ExecuteSql.Tools.csproj" />
+  <Project Path="BeaverKnife.ExecuteSql.Tools.Sqlite/BeaverKnife.ExecuteSql.Tools.Sqlite.csproj" />
+  <Project Path="BeaverKnife.ExecuteSql.Tools.SqlServer/BeaverKnife.ExecuteSql.Tools.SqlServer.csproj" />
+  <Project Path="BeaverKnife.ExecuteSql.Tools.Postgres/BeaverKnife.ExecuteSql.Tools.Postgres.csproj" />
+  <Project Path="BeaverKnife.ExecuteSql.Tools.MySql/BeaverKnife.ExecuteSql.Tools.MySql.csproj" />
+  <Project Path="BeaverKnife.ExecuteSql.VisualStudio/BeaverKnife.ExecuteSql.VisualStudio.csproj" />
+  <Project Path="BeaverKnife.ExecuteSql.Tests/BeaverKnife.ExecuteSql.Tests.csproj" />
+  <Project Path="BeaverKnife.ExecuteSql.VisualStudio.Tests/BeaverKnife.ExecuteSql.VisualStudio.Tests.csproj" />
+</Solution>

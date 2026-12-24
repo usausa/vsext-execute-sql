@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <IsPackable>false</IsPackable>
+    <IsAotCompatible>true</IsAotCompatible>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="System.CommandLine" Version="3.0.1" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="BeaverKnife.ExecuteSql.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../BeaverKnife.ExecuteSql.Core/BeaverKnife.ExecuteSql.Core.csproj" />
+  </ItemGroup>
+
+</Project>
