@@ -15,6 +15,11 @@ internal sealed class NdjsonOutput : IExecutionOutput
         this.stream = stream;
     }
 
+    public void Dispose()
+    {
+        stream.Dispose();
+    }
+
     public void Write(ExecutionEvent value)
     {
         buffer.ResetWrittenCount();

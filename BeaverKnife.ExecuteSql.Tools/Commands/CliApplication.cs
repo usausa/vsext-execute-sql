@@ -2,15 +2,47 @@ namespace BeaverKnife.ExecuteSql.Tools.Commands;
 
 using System.CommandLine;
 using System.CommandLine.Invocation;
+using System.CommandLine.Parsing;
+using System.Data.Common;
 using System.Reflection;
 
+using BeaverKnife.ExecuteSql.Core.Protocol;
 using BeaverKnife.ExecuteSql.Tools.Execution;
+using BeaverKnife.ExecuteSql.Tools.Output;
 
 public sealed class CliApplication
 {
     private readonly CliEnvironment environment;
 
     private readonly RootCommand rootCommand;
+
+    private readonly Argument<string> fileArgument = new("file")
+    {
+        Description = $"SQL file. Use '{RunHandler.StandardInput}' to read from stdin."
+    };
+
+    private readonly Option<string?> connectionOption = new("--connection")
+    {
+        Description = "Connection name in the configuration file.",
+        HelpName = "name"
+    };
+
+    private readonly Option<string?> connectionStringOption = new("--connection-string")
+    {
+        Description = "Connection string to use instead of the configuration file. Write a password as '${env:NAME}'.",
+        HelpName = "value"
+    };
+
+    private readonly Option<string> formatOption = new("--format")
+    {
+        Description = "Output format.",
+        DefaultValueFactory = static _ => OutputFormats.Table
+    };
+
+    private readonly Option<bool> continueOnErrorOption = new("--continue-on-error")
+    {
+        Description = "Execute the remaining statements after an error."
+    };
 
     public CliApplication(string description, IDatabaseEngine? engine, CliEnvironment environment)
     {
@@ -23,20 +55,51 @@ public sealed class CliApplication
 
         if (engine is not null)
         {
+            rootCommand.Add(CreateRunCommand(engine));
             rootCommand.Add(CreateRequestCommand(engine));
         }
     }
 
     public static string ToolVersion { get; } = GetToolVersion();
 
-    public Task<int> RunAsync(string[] args, CancellationToken cancellationToken)
+    public async Task<int> RunAsync(string[] args, CancellationToken cancellationToken)
     {
+        var parseResult = rootCommand.Parse(args);
+        if (parseResult.Errors.Count > 0)
+        {
+            return WriteArgumentErrors(parseResult);
+        }
+
+        var output = OutputWriter.Create(environment.OpenOutput());
+        await using var outputScope = output.ConfigureAwait(false);
         var configuration = new InvocationConfiguration
         {
-            Output = environment.Output,
-            Error = environment.Error
+            Output = output,
+            EnableDefaultExceptionHandler = false
         };
-        return rootCommand.Parse(args).InvokeAsync(configuration, cancellationToken);
+        try
+        {
+            return await parseResult.InvokeAsync(configuration, cancellationToken).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException)
+        {
+            return ExitCodes.Canceled;
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            using var error = OutputWriter.Create(environment.OpenError());
+            new MessageWriter(error, string.Empty).Write(new ErrorEvent(null, ex.Message));
+            return ExitCodes.Error;
+        }
+    }
+
+    private int WriteArgumentErrors(ParseResult parseResult)
+    {
+        var format = parseResult.GetResult(formatOption)?.Tokens is [{ Value: var value }] ? value : OutputFormats.Table;
+        using var error = OutputWriter.Create(environment.OpenError());
+        using var output = OutputFactory.Create(format, environment.OpenOutput(), new MessageWriter(error, string.Empty));
+        output.WriteFailure(parseResult.Errors.Select(static x => new ErrorEvent(null, x.Message)));
+        return ExitCodes.Error;
     }
 
     private static string GetToolVersion()
@@ -45,6 +108,59 @@ public sealed class CliApplication
         var index = version.IndexOf('+', StringComparison.Ordinal);
         return index < 0 ? version : version[..index];
     }
+
+    private Command CreateRunCommand(IDatabaseEngine engine)
+    {
+        fileArgument.Validators.Add(ValidateFile);
+        connectionStringOption.Validators.Add(ValidateConnectionString);
+        formatOption.AcceptOnlyFromAmong(OutputFormats.All);
+        var command = new Command("run", "Execute a SQL file.")
+        {
+            fileArgument,
+            connectionOption,
+            connectionStringOption,
+            formatOption,
+            continueOnErrorOption
+        };
+        command.Validators.Add(ValidateConnection);
+        command.SetAction((parseResult, token) => new RunHandler(engine, environment).RunAsync(CreateRunOptions(parseResult), token));
+        return command;
+    }
+
+    private static void ValidateFile(ArgumentResult result)
+    {
+        if ((result.Tokens is [{ Value: { Length: > 1 } value }]) && value.StartsWith('-'))
+        {
+            result.AddError($"Unrecognized option '{value}'.");
+        }
+    }
+
+    private static void ValidateConnectionString(OptionResult result)
+    {
+        try
+        {
+            _ = new DbConnectionStringBuilder { ConnectionString = result.GetValueOrDefault<string>() };
+        }
+        catch (ArgumentException ex)
+        {
+            result.AddError($"Invalid value for '--connection-string'. {ex.Message}");
+        }
+    }
+
+    private void ValidateConnection(CommandResult result)
+    {
+        if ((result.GetResult(connectionOption) is not null) && (result.GetResult(connectionStringOption) is not null))
+        {
+            result.AddError("'--connection' cannot be used with '--connection-string'.");
+        }
+    }
+
+    private RunOptions CreateRunOptions(ParseResult parseResult) => new(parseResult.GetRequiredValue(fileArgument), parseResult.GetRequiredValue(formatOption))
+    {
+        Connection = parseResult.GetValue(connectionOption),
+        ConnectionString = parseResult.GetValue(connectionStringOption),
+        ContinueOnError = parseResult.GetValue(continueOnErrorOption)
+    };
 
     private Command CreateRequestCommand(IDatabaseEngine engine)
     {

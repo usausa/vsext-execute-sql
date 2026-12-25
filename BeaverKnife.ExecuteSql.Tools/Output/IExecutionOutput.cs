@@ -2,7 +2,7 @@ namespace BeaverKnife.ExecuteSql.Tools.Output;
 
 using BeaverKnife.ExecuteSql.Core.Protocol;
 
-internal interface IExecutionOutput
+internal interface IExecutionOutput : IDisposable
 {
     void Write(ExecutionEvent value);
 }

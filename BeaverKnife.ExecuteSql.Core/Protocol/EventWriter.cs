@@ -5,19 +5,82 @@ using System.Text.Json;
 
 public static class EventWriter
 {
+    public static Utf8JsonWriter CreateWriter(Stream stream) => new(stream, ProtocolJson.WriterOptions);
+
     public static void Write(IBufferWriter<byte> output, ExecutionEvent value)
     {
         using (var json = new Utf8JsonWriter(output, ProtocolJson.WriterOptions))
         {
             json.WriteStartObject();
-            WriteContent(json, value);
+            WriteEvent(json, value);
             json.WriteEndObject();
         }
 
         output.Write("\n"u8);
     }
 
-    private static void WriteContent(Utf8JsonWriter json, ExecutionEvent value)
+    public static void WriteColumns(Utf8JsonWriter json, IReadOnlyList<ResultColumn> columns)
+    {
+        json.WriteStartArray("columns");
+        foreach (var column in columns)
+        {
+            json.WriteStartObject();
+            json.WriteString("name", column.Name);
+            json.WriteString("type", column.Type);
+            json.WriteString("kind", ProtocolNames.ColumnKinds.GetName(column.Kind));
+            if (column.Nullable is { } nullable)
+            {
+                json.WriteBoolean("nullable", nullable);
+            }
+
+            json.WriteEndObject();
+        }
+
+        json.WriteEndArray();
+    }
+
+    public static void WriteRows(Utf8JsonWriter json, IReadOnlyList<string?[]> rows)
+    {
+        foreach (var row in rows)
+        {
+            json.WriteStartArray();
+            foreach (var cell in row)
+            {
+                json.WriteStringValue(cell);
+            }
+
+            json.WriteEndArray();
+        }
+    }
+
+    public static void WriteContent(Utf8JsonWriter json, AffectedEvent affected)
+    {
+        json.WriteNumber("rows", affected.Rows);
+        json.WriteString("statement", affected.Statement);
+    }
+
+    public static void WriteContent(Utf8JsonWriter json, MessageEvent message)
+    {
+        json.WriteString("severity", ProtocolNames.MessageSeverities.GetName(message.Severity));
+        json.WriteString("text", message.Text);
+    }
+
+    public static void WriteContent(Utf8JsonWriter json, ErrorEvent error)
+    {
+        WriteOptionalString(json, "code", error.Code);
+        json.WriteString("text", error.Text);
+        WriteOptionalNumber(json, "line", error.Line);
+        WriteOptionalNumber(json, "column", error.Column);
+        WriteOptionalNumber(json, "protocol", error.Protocol);
+    }
+
+    public static void WriteContent(Utf8JsonWriter json, EndEvent end)
+    {
+        json.WriteString("status", ProtocolNames.ExecutionStatuses.GetName(end.Status));
+        json.WriteNumber("elapsedMs", end.ElapsedMs);
+    }
+
+    private static void WriteEvent(Utf8JsonWriter json, ExecutionEvent value)
     {
         switch (value)
         {
@@ -32,7 +95,9 @@ public static class EventWriter
                 json.WriteString("server", start.Server);
                 break;
             case ResultSetEvent resultSet:
-                WriteResultSet(json, resultSet);
+                json.WriteString("event", "resultSet");
+                json.WriteNumber("index", resultSet.Index);
+                WriteColumns(json, resultSet.Columns);
                 break;
             case RowsEvent rows:
                 WriteRows(json, rows);
@@ -45,26 +110,19 @@ public static class EventWriter
                 break;
             case AffectedEvent affected:
                 json.WriteString("event", "affected");
-                json.WriteNumber("rows", affected.Rows);
-                json.WriteString("statement", affected.Statement);
+                WriteContent(json, affected);
                 break;
             case MessageEvent message:
                 json.WriteString("event", "message");
-                json.WriteString("severity", ProtocolNames.MessageSeverities.GetName(message.Severity));
-                json.WriteString("text", message.Text);
+                WriteContent(json, message);
                 break;
             case ErrorEvent error:
                 json.WriteString("event", "error");
-                WriteOptionalString(json, "code", error.Code);
-                json.WriteString("text", error.Text);
-                WriteOptionalNumber(json, "line", error.Line);
-                WriteOptionalNumber(json, "column", error.Column);
-                WriteOptionalNumber(json, "protocol", error.Protocol);
+                WriteContent(json, error);
                 break;
             case EndEvent end:
                 json.WriteString("event", "end");
-                json.WriteString("status", ProtocolNames.ExecutionStatuses.GetName(end.Status));
-                json.WriteNumber("elapsedMs", end.ElapsedMs);
+                WriteContent(json, end);
                 break;
             default:
                 throw new ArgumentOutOfRangeException(nameof(value));
@@ -87,44 +145,12 @@ public static class EventWriter
         WriteOptionalString(json, "database", confirm.Database);
     }
 
-    private static void WriteResultSet(Utf8JsonWriter json, ResultSetEvent resultSet)
-    {
-        json.WriteString("event", "resultSet");
-        json.WriteNumber("index", resultSet.Index);
-        json.WriteStartArray("columns");
-        foreach (var column in resultSet.Columns)
-        {
-            json.WriteStartObject();
-            json.WriteString("name", column.Name);
-            json.WriteString("type", column.Type);
-            json.WriteString("kind", ProtocolNames.ColumnKinds.GetName(column.Kind));
-            if (column.Nullable is { } nullable)
-            {
-                json.WriteBoolean("nullable", nullable);
-            }
-
-            json.WriteEndObject();
-        }
-
-        json.WriteEndArray();
-    }
-
     private static void WriteRows(Utf8JsonWriter json, RowsEvent rows)
     {
         json.WriteString("event", "rows");
         json.WriteNumber("index", rows.Index);
         json.WriteStartArray("rows");
-        foreach (var row in rows.Rows)
-        {
-            json.WriteStartArray();
-            foreach (var cell in row)
-            {
-                json.WriteStringValue(cell);
-            }
-
-            json.WriteEndArray();
-        }
-
+        WriteRows(json, rows.Rows);
         json.WriteEndArray();
         if (rows.Cut.Count == 0)
         {

@@ -1,0 +1,10 @@
+namespace BeaverKnife.ExecuteSql.Tools.Commands;
+
+internal sealed record RunOptions(string File, string Format)
+{
+    public string? Connection { get; init; }
+
+    public string? ConnectionString { get; init; }
+
+    public bool ContinueOnError { get; init; }
+}

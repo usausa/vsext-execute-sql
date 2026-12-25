@@ -13,6 +13,7 @@
     <File Path="BeaverKnife.ExecuteSql.sln.DotSettings" />
   </Folder>
   <Folder Name="/schemas/">
+    <File Path="schemas/cli-result.schema.json" />
     <File Path="schemas/execute-sql.schema.json" />
   </Folder>
   <Project Path="BeaverKnife.ExecuteSql.Core/BeaverKnife.ExecuteSql.Core.csproj" />

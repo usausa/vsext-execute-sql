@@ -7,7 +7,7 @@ using BeaverKnife.ExecuteSql.Core.Protocol;
 
 public sealed class ConfigurationSchemaTests : IDisposable
 {
-    private readonly JsonDocument schema = JsonDocument.Parse(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Schemas", "execute-sql.schema.json")));
+    private readonly JsonDocument schema = JsonDocument.Parse(SchemaValidator.Read(SchemaValidator.Configuration));
 
     public void Dispose()
     {
@@ -52,25 +52,61 @@ public sealed class ConfigurationSchemaTests : IDisposable
     }
 
     [Theory]
-    [InlineData(ConfigurationKeys.MaxRows)]
-    [InlineData(ConfigurationKeys.MaxCellLength)]
-    [InlineData(ConfigurationKeys.CommandTimeout)]
-    public void RangesFollowResolver(string key)
+    [InlineData("{}")]
+    [InlineData("""{ "$schema": "./execute-sql.schema.json", "connections": {} }""")]
+    [InlineData("""{ "connections": { "a": { "provider": "sqlite", "connectionString": "Data Source=a.db" } } }""")]
+    [InlineData("""{ "connections": { "a": { "provider": "sqlserver", "connectionString": "", "confirm": "changes" }, "日本": { "provider": "postgres", "connectionString": "" } }, "selectedConnection": "日本" }""")]
+    [InlineData("""{ "connections": { "a": { "provider": "mysql", "connectionString": "", "confirm": "never" } }, "selectedConnection": "b" }""")]
+    [InlineData("""{ "maxRows": 0, "maxCellLength": 0, "commandTimeout": 0 }""")]
+    [InlineData("""{ "maxRows": 2147483647, "maxCellLength": 2147483647, "commandTimeout": 2147483647 }""")]
+    public void ValidConfigurationIsAccepted(string json)
     {
-        var minimum = GetCount(key, "minimum");
-        var maximum = GetCount(key, "maximum");
-
-        Assert.True(IsValid(key, minimum));
-        Assert.False(IsValid(key, minimum - 1));
-        Assert.True(IsValid(key, maximum));
-        Assert.False(IsValid(key, maximum + 1));
+        Assert.Empty(SchemaValidator.Validate(SchemaValidator.Configuration, json));
+        Assert.Empty(Resolve(json));
     }
 
-    private static bool IsValid(string key, long value)
+    [Theory]
+    [InlineData("[]")]
+    [InlineData("""{ "$schema": 1 }""")]
+    [InlineData("""{ "unknown": 1 }""")]
+    [InlineData("""{ "Connections": {} }""")]
+    [InlineData("""{ "connections": [] }""")]
+    [InlineData("""{ "connections": { "a": "Data Source=a.db" } }""")]
+    [InlineData("""{ "connections": { "a": { "provider": "oracle", "connectionString": "" } } }""")]
+    [InlineData("""{ "connections": { "a": { "provider": "SQLite", "connectionString": "" } } }""")]
+    [InlineData("""{ "connections": { "a": { "provider": "sqlite", "connectionString": null } } }""")]
+    [InlineData("""{ "connections": { "a": { "provider": "sqlite", "connectionString": "", "confirm": "always" } } }""")]
+    [InlineData("""{ "connections": { "a": { "provider": "sqlite", "connectionString": "", "toolPath": "" } } }""")]
+    [InlineData("""{ "selectedConnection": null }""")]
+    [InlineData("""{ "maxRows": -1 }""")]
+    [InlineData("""{ "maxRows": 2147483648 }""")]
+    [InlineData("""{ "maxRows": "1" }""")]
+    [InlineData("""{ "maxCellLength": -1 }""")]
+    [InlineData("""{ "maxCellLength": 2147483648 }""")]
+    [InlineData("""{ "maxCellLength": 1.5 }""")]
+    [InlineData("""{ "commandTimeout": -1 }""")]
+    [InlineData("""{ "commandTimeout": 2147483648 }""")]
+    [InlineData("""{ "commandTimeout": null }""")]
+    public void InvalidConfigurationIsRejected(string json)
+    {
+        Assert.NotEmpty(SchemaValidator.Validate(SchemaValidator.Configuration, json));
+        Assert.NotEmpty(Resolve(json));
+    }
+
+    [Theory]
+    [InlineData("""{ "connections": { "a": {} } }""")]
+    [InlineData("""{ "connections": { "a": { "provider": "sqlite" } } }""")]
+    [InlineData("""{ "connections": { "a": { "connectionString": "Data Source=a.db" } } }""")]
+    public void PartOfConnectionIsAccepted(string json)
+    {
+        Assert.Empty(SchemaValidator.Validate(SchemaValidator.Configuration, json));
+    }
+
+    private static IReadOnlyList<ConfigurationError> Resolve(string json)
     {
         using var temp = new TempDirectory();
-        temp.Write(ConfigurationKeys.FileName, $$"""{ "{{key}}": {{value}} }""");
-        return ConfigurationResolver.Resolve(temp.Path).Errors.Count == 0;
+        temp.Write(ConfigurationKeys.FileName, json);
+        return ConfigurationResolver.Resolve(temp.Path).Errors;
     }
 
     private JsonElement GetConnection() =>

@@ -10,6 +10,8 @@ internal static class ExitCodes
 
     public const int Error = 2;
 
+    public const int Canceled = 130;
+
     public static int FromOutcome(ExecutionOutcome outcome) => outcome switch
     {
         ExecutionOutcome.Succeeded => Success,

@@ -22,9 +22,7 @@ internal sealed class RequestHandler
     public async Task<int> RunAsync(CancellationToken cancellationToken)
     {
         using var reader = new StreamReader(environment.OpenInput(), Encoding.UTF8);
-        var stream = environment.OpenOutput();
-        await using var streamScope = stream.ConfigureAwait(false);
-        var output = new NdjsonOutput(stream);
+        using var output = new NdjsonOutput(environment.OpenOutput());
         var line = await reader.ReadLineAsync(cancellationToken).ConfigureAwait(false);
         ExecuteRequest request;
         try
@@ -33,8 +31,7 @@ internal sealed class RequestHandler
         }
         catch (JsonException ex)
         {
-            output.Write(new ErrorEvent(ErrorEvent.ProtocolCode, ex.Message) { Protocol = ProtocolVersion.Current });
-            output.Write(new EndEvent(ExecutionStatus.Error, 0));
+            output.WriteFailure([new ErrorEvent(ErrorEvent.ProtocolCode, ex.Message) { Protocol = ProtocolVersion.Current }]);
             return ExitCodes.Error;
         }
 

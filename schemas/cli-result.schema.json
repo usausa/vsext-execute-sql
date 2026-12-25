@@ -1,0 +1,75 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/usausa/vsext-execute-sql/main/schemas/cli-result.schema.json",
+  "title": "execute-sql CLI result (run --format json)",
+  "type": "object",
+  "required": [ "results", "affected", "messages", "errors", "status", "elapsedMs" ],
+  "properties": {
+    "server": { "type": "string", "description": "Name and version of the database. Not written when the connection failed." },
+    "results": { "type": "array", "items": { "$ref": "#/$defs/result" } },
+    "affected": { "type": "array", "items": { "$ref": "#/$defs/affected" } },
+    "messages": { "type": "array", "items": { "$ref": "#/$defs/message" } },
+    "errors": { "type": "array", "items": { "$ref": "#/$defs/error" } },
+    "status": { "enum": [ "ok", "error", "canceled" ] },
+    "elapsedMs": { "type": "number", "minimum": 0, "description": "Time in milliseconds from the connection to the end." }
+  },
+  "$defs": {
+    "nonNegativeInteger": { "type": "integer", "minimum": 0 },
+    "positiveInteger": { "type": "integer", "minimum": 1 },
+    "result": {
+      "type": "object",
+      "required": [ "columns", "rows" ],
+      "properties": {
+        "columns": { "type": "array", "items": { "$ref": "#/$defs/column" } },
+        "rows": {
+          "type": "array",
+          "items": {
+            "type": "array",
+            "items": { "type": [ "string", "null" ] }
+          }
+        },
+        "total": { "$ref": "#/$defs/nonNegativeInteger", "description": "Number of rows. Not written when the rows were not read to the end." }
+      }
+    },
+    "column": {
+      "type": "object",
+      "required": [ "name", "type", "kind" ],
+      "properties": {
+        "name": { "type": "string" },
+        "type": { "type": "string", "description": "Type in the database. Empty when unknown." },
+        "kind": { "enum": [ "text", "number" ] },
+        "nullable": { "type": "boolean", "description": "Not written when unknown." }
+      }
+    },
+    "affected": {
+      "type": "object",
+      "required": [ "rows", "statement" ],
+      "properties": {
+        "rows": { "$ref": "#/$defs/nonNegativeInteger" },
+        "statement": { "type": "string" }
+      }
+    },
+    "message": {
+      "type": "object",
+      "required": [ "severity", "text" ],
+      "properties": {
+        "severity": { "enum": [ "info", "warning" ] },
+        "text": { "type": "string" }
+      }
+    },
+    "error": {
+      "type": "object",
+      "required": [ "text" ],
+      "properties": {
+        "code": { "type": "string" },
+        "text": { "type": "string" },
+        "line": { "$ref": "#/$defs/positiveInteger" },
+        "column": { "$ref": "#/$defs/positiveInteger" }
+      },
+      "dependentRequired": {
+        "line": [ "column" ],
+        "column": [ "line" ]
+      }
+    }
+  }
+}

@@ -16,7 +16,7 @@ public sealed class ExecutionWriterTests
     [Fact]
     public async Task RowsAreWrittenInGroups()
     {
-        var output = new FakeOutput();
+        using var output = new FakeOutput();
 
         await WriteAsync(output, 250, static row => row.ToString(CultureInfo.InvariantCulture));
 
@@ -29,7 +29,7 @@ public sealed class ExecutionWriterTests
     public async Task RowsAreWrittenWhileNextRowIsAwaited()
     {
         using var written = new ManualResetEventSlim();
-        var output = new FakeOutput { RowsWritten = written.Set };
+        using var output = new FakeOutput { RowsWritten = written.Set };
 
         await WriteAsync(output, 3, row => row < 2 ? "a" : written.Wait(Limit).ToString());
 
@@ -40,7 +40,7 @@ public sealed class ExecutionWriterTests
     public async Task FailureOfOutputReachesCaller()
     {
         using var written = new ManualResetEventSlim();
-        var output = new FakeOutput
+        using var output = new FakeOutput
         {
             RowsWritten = () =>
             {
@@ -55,7 +55,7 @@ public sealed class ExecutionWriterTests
     [Fact]
     public async Task ResultIsClosedWhenReadingFails()
     {
-        var output = new FakeOutput();
+        using var output = new FakeOutput();
 
         await Assert.ThrowsAsync<InvalidOperationException>(() => WriteAsync(output, 3, static row => row < 2 ? "a" : throw new InvalidOperationException()));
 
@@ -85,6 +85,10 @@ public sealed class ExecutionWriterTests
         public Action RowsWritten { get; init; } = static () => { };
 
         public IEnumerable<string?> Values => Events.OfType<RowsEvent>().SelectMany(static x => x.Rows).Select(static x => x[0]);
+
+        public void Dispose()
+        {
+        }
 
         public void Write(ExecutionEvent value)
         {

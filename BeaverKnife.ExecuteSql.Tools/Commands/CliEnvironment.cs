@@ -1,16 +1,16 @@
 namespace BeaverKnife.ExecuteSql.Tools.Commands;
 
 public sealed record CliEnvironment(
-    TextWriter Output,
-    TextWriter Error,
+    string CurrentDirectory,
     Func<Stream> OpenInput,
     Func<Stream> OpenOutput,
+    Func<Stream> OpenError,
     Action<string> ChangeDirectory)
 {
     public static CliEnvironment CreateConsole() => new(
-        Console.Out,
-        Console.Error,
-        Console.OpenStandardInput,
-        Console.OpenStandardOutput,
+        Directory.GetCurrentDirectory(),
+        ConsoleStreams.OpenInput,
+        ConsoleStreams.OpenOutput,
+        ConsoleStreams.OpenError,
         Directory.SetCurrentDirectory);
 }

@@ -4,34 +4,83 @@ using BeaverKnife.ExecuteSql.Tools.Execution;
 
 public sealed class CliApplicationTests
 {
+    private readonly FakeEngine engine = new();
+
     [Fact]
     public async Task HelpShowsDescriptionAndCommands()
     {
-        var text = await RunAsync("--help");
+        var result = await new CliClient().RunAsync(engine, "--help");
 
-        Assert.Contains("Execute SQL files.", text, StringComparison.Ordinal);
-        Assert.Contains("request", text, StringComparison.Ordinal);
+        Assert.Equal((0, string.Empty), (result.ExitCode, result.Error));
+        Assert.Contains("Test.", result.Output, StringComparison.Ordinal);
+        Assert.Contains("run <file>", result.Output, StringComparison.Ordinal);
+        Assert.Contains("request", result.Output, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task HelpOfRunShowsOptions()
+    {
+        var result = await new CliClient().RunAsync(engine, "run", "--help");
+
+        Assert.Equal((0, string.Empty), (result.ExitCode, result.Error));
+        Assert.All(
+            ["<file>", "--connection <name>", "--connection-string <value>", "--format <csv|json|ndjson|table|tsv>", "[default: table]", "--continue-on-error"],
+            x => Assert.Contains(x, result.Output, StringComparison.Ordinal));
     }
 
     [Fact]
     public async Task VersionShowsOnlyNumber()
     {
-        Assert.Equal(CliApplication.ToolVersion + Environment.NewLine, await RunAsync("--version"));
+        Assert.Equal(new CliResult(0, CliApplication.ToolVersion + Environment.NewLine, string.Empty), await new CliClient().RunAsync(engine, "--version"));
         Assert.Matches(@"^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$", CliApplication.ToolVersion);
     }
 
-    private static async Task<string> RunAsync(string argument)
+    [Theory]
+    [InlineData("Required command was not provided.")]
+    [InlineData("Required argument 'file' missing for command: 'run'.", "run")]
+    [InlineData("Unrecognized command or argument 'b.sql'.", "run", "a.sql", "b.sql")]
+    [InlineData("Unrecognized option '--conection'.", "run", "--conection")]
+    [InlineData("Unrecognized option '-x'.", "run", "-x")]
+    [InlineData("Unrecognized command or argument '--conection'.", "run", "a.sql", "--conection")]
+    [InlineData("Required argument missing for option: '--connection'.", "run", "a.sql", "--connection")]
+    [InlineData("'--connection' cannot be used with '--connection-string'.", "run", "a.sql", "--connection", "a", "--connection-string", "b=c")]
+    [InlineData("Invalid value for '--connection-string'. Format of the initialization string does not conform to specification starting at index 0.", "run", "a.sql", "--connection-string", "secret")]
+    [InlineData("Unrecognized command or argument 'a'.", "request", "a")]
+    public async Task InvalidArgumentsAreReported(string message, params string[] args)
     {
-        var output = new StringWriter();
-        await using var outputScope = output.ConfigureAwait(true);
-        var error = new StringWriter();
-        await using var errorScope = error.ConfigureAwait(true);
-        var environment = new CliEnvironment(output, error, static () => Stream.Null, static () => Stream.Null, static _ => { });
+        var result = await new CliClient().RunAsync(engine, args);
 
-        var exitCode = await new CliApplication("Execute SQL files.", new FakeEngine(), environment).RunAsync([argument], TestContext.Current.CancellationToken).ConfigureAwait(true);
+        Assert.Equal(new CliResult(2, string.Empty, $"error: {message}{Environment.NewLine}"), result);
+        Assert.Empty(engine.Calls);
+    }
 
-        Assert.Equal(0, exitCode);
-        Assert.Equal(string.Empty, error.ToString());
-        return output.ToString();
+    [Fact]
+    public async Task UnknownFormatIsReported()
+    {
+        var result = await new CliClient().RunAsync(engine, "run", "a.sql", "--format", "Json");
+
+        Assert.Equal((2, string.Empty), (result.ExitCode, result.Output));
+        Assert.StartsWith("error: Argument 'Json' not recognized. Must be one of:", result.Error, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("json", """{"results":[],"affected":[],"messages":[],"errors":[{"text":"Unrecognized command or argument 'b'."}],"status":"error","elapsedMs":0}""")]
+    [InlineData("ndjson", """{"event":"error","text":"Unrecognized command or argument 'b'."}""", """{"event":"end","status":"error","elapsedMs":0}""")]
+    public async Task InvalidArgumentsAreReportedInJson(string format, params string[] lines)
+    {
+        var result = await new CliClient().RunAsync(engine, "run", "a.sql", "b", "--format", format);
+
+        Assert.Equal(new CliResult(2, String.Concat(lines.Select(static x => x + "\n")), string.Empty), result);
+    }
+
+    [Fact]
+    public async Task ToolWithoutEngineHasNoCommands()
+    {
+        var help = await new CliClient().RunAsync(null, "--help");
+        var run = await new CliClient().RunAsync(null, "run", "a.sql");
+
+        Assert.Equal(0, help.ExitCode);
+        Assert.DoesNotContain("run", help.Output, StringComparison.Ordinal);
+        Assert.Equal(2, run.ExitCode);
     }
 }

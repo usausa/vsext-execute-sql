@@ -1,7 +1,11 @@
 namespace BeaverKnife.ExecuteSql.Tools.Execution;
 
+using BeaverKnife.ExecuteSql.Core.Configuration;
+
 internal sealed class FakeEngine : IDatabaseEngine
 {
+    public DatabaseProvider Provider => DatabaseProvider.Sqlite;
+
     public List<string> Calls { get; } = [];
 
     public Func<Task> Opening { get; init; } = static () => Task.CompletedTask;
@@ -14,6 +18,7 @@ internal sealed class FakeEngine : IDatabaseEngine
     {
         Calls.Add($"open {connectionString} {commandTimeout}");
         await Opening().ConfigureAwait(true);
+        cancellationToken.ThrowIfCancellationRequested();
         return new FakeSession(this);
     }
 

@@ -2,6 +2,7 @@ namespace BeaverKnife.ExecuteSql.Tools.Sqlite;
 
 using System.Globalization;
 
+using BeaverKnife.ExecuteSql.Core.Configuration;
 using BeaverKnife.ExecuteSql.Core.Syntax;
 using BeaverKnife.ExecuteSql.Tools.Execution;
 
@@ -9,6 +10,8 @@ using Microsoft.Data.Sqlite;
 
 internal sealed class SqliteEngine : IDatabaseEngine
 {
+    public DatabaseProvider Provider => DatabaseProvider.Sqlite;
+
     public IReadOnlyList<ExecutionUnit> Split(string sql) => StatementReader.Read(sql, IsComplete);
 
     private static bool IsComplete(string sql, IReadOnlyList<SqlToken> tokens) =>

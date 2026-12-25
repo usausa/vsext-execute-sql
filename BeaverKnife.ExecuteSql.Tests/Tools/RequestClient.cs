@@ -3,7 +3,6 @@ namespace BeaverKnife.ExecuteSql.Tools;
 using System.Text;
 
 using BeaverKnife.ExecuteSql.Core.Protocol;
-using BeaverKnife.ExecuteSql.Tools.Commands;
 using BeaverKnife.ExecuteSql.Tools.Execution;
 
 internal static class RequestClient
@@ -27,15 +26,10 @@ internal static class RequestClient
 
     public static async Task<RequestResult> RunAsync(IDatabaseEngine engine, string input, Action<string>? changeDirectory = null)
     {
-        using var output = new MemoryStream();
-        var environment = new CliEnvironment(
-            TextWriter.Null,
-            TextWriter.Null,
-            () => new MemoryStream(Encoding.UTF8.GetBytes(input)),
-            () => output,
-            changeDirectory ?? (static _ => { }));
-        var exitCode = await new CliApplication("Test.", engine, environment).RunAsync(["request"], TestContext.Current.CancellationToken).ConfigureAwait(true);
-        return new RequestResult(exitCode, ReadEvents(Encoding.UTF8.GetString(output.ToArray())));
+        var client = new CliClient { Input = Encoding.UTF8.GetBytes(input), ChangeDirectory = changeDirectory ?? (static _ => { }) };
+        var result = await client.RunAsync(engine, "request").ConfigureAwait(true);
+        Assert.Equal(string.Empty, result.Error);
+        return new RequestResult(result.ExitCode, ReadEvents(result.Output));
     }
 
     public static List<ExecutionEvent> ReadEvents(string output)
