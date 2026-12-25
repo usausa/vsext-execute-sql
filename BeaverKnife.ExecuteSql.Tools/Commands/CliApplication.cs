@@ -75,7 +75,8 @@ public sealed class CliApplication
         var configuration = new InvocationConfiguration
         {
             Output = output,
-            EnableDefaultExceptionHandler = false
+            EnableDefaultExceptionHandler = false,
+            ProcessTerminationTimeout = null
         };
         try
         {

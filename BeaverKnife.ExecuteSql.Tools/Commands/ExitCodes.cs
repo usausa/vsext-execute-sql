@@ -16,6 +16,7 @@ internal static class ExitCodes
     {
         ExecutionOutcome.Succeeded => Success,
         ExecutionOutcome.SqlFailed => SqlError,
+        ExecutionOutcome.Canceled => Canceled,
         _ => Error
     };
 }

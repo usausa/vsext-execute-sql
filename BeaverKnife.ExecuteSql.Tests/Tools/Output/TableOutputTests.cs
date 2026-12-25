@@ -136,6 +136,22 @@ public sealed class TableOutputTests
             GetLines(writer));
     }
 
+    [Theory]
+    [InlineData(0, "(first 0 rows)")]
+    [InlineData(1, "(first 1 row)")]
+    [InlineData(2, "(first 2 rows)")]
+    public void UnfinishedResultIsMarked(int count, string expected)
+    {
+        using var writer = new StringWriter();
+        using var output = new TableOutput(writer, new MessageWriter(TextWriter.Null, string.Empty));
+
+        output.Write(new ResultSetEvent(0, [CreateText("a")]));
+        output.Write(new RowsEvent(0, Enumerable.Repeat<string?[]>(["b"], count).ToList()));
+        output.Write(new ResultSetEndEvent(0, count, null));
+
+        Assert.Equal([expected, string.Empty, string.Empty], GetLines(writer)[^3..]);
+    }
+
     [Fact]
     public void TableIsSentImmediately()
     {

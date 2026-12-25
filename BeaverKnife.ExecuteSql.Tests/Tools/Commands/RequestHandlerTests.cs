@@ -1,5 +1,7 @@
 namespace BeaverKnife.ExecuteSql.Tools.Commands;
 
+using System.Text;
+
 using BeaverKnife.ExecuteSql.Core.Protocol;
 using BeaverKnife.ExecuteSql.Tools.Execution;
 
@@ -14,7 +16,7 @@ public sealed class RequestHandlerTests
     {
         var engine = new FakeEngine();
 
-        var result = await RequestClient.RunAsync(engine, input);
+        var result = await RequestClient.RunAsync(engine, new CliClient { Input = Encoding.UTF8.GetBytes(input) });
 
         Assert.Empty(engine.Calls);
         Assert.Equal(2, result.ExitCode);
@@ -32,11 +34,76 @@ public sealed class RequestHandlerTests
     [Fact]
     public async Task FirstLineIsRead()
     {
-        var engine = new FakeEngine();
+        var input = new RequestInput();
+        var engine = new FakeEngine { Execute = (_, _) => input.WriteAsync("x\n") };
 
-        var result = await RequestClient.RunAsync(engine, RequestWriter.WriteRequest(RequestClient.CreateRequest("'日本😀'")) + "\nx");
+        var result = await RequestClient.RunAsync(engine, RequestClient.CreateRequest("'日本😀'"), input);
 
         Assert.Equal(0, result.ExitCode);
         Assert.Contains("execute '日本😀'", engine.Calls);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ClosedInputCancelsExecution(bool isBroken)
+    {
+        var input = new RequestInput();
+        var engine = new FakeEngine
+        {
+            Execute = (_, token) =>
+            {
+                input.Close(isBroken ? new IOException() : null);
+                return Task.Delay(Timeout.InfiniteTimeSpan, token);
+            }
+        };
+
+        var result = await RequestClient.RunAsync(engine, RequestClient.CreateRequest("a; b;"), input);
+
+        Assert.Equal(["execute a;", "close"], engine.Calls[1..]);
+        Assert.Equal(130, result.ExitCode);
+        Assert.Equal(ExecutionStatus.Canceled, Assert.IsType<EndEvent>(result.Events[^1]).Status);
+    }
+
+    [Fact]
+    public async Task CancelStopsExecution()
+    {
+        using var source = new CancellationTokenSource();
+        var input = new RequestInput();
+        await input.WriteAsync(RequestWriter.WriteRequest(RequestClient.CreateRequest("a; b;")) + "\n");
+        var engine = new FakeEngine
+        {
+            Execute = (_, token) =>
+            {
+                source.CancelAfter(0);
+                return Task.Delay(Timeout.InfiniteTimeSpan, token);
+            }
+        };
+
+        var result = await RequestClient.RunAsync(engine, new CliClient { OpenInput = input.Open, CancellationToken = source.Token });
+
+        Assert.Equal(["execute a;", "close"], engine.Calls[1..]);
+        Assert.Equal(130, result.ExitCode);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task CancelBeforeRequestWritesNothing(bool isTerminal)
+    {
+        using var source = new CancellationTokenSource();
+        var input = new RequestInput();
+        if (isTerminal)
+        {
+            input.Close(new OperationCanceledException());
+        }
+        else
+        {
+            source.CancelAfter(100);
+        }
+
+        var result = await new CliClient { OpenInput = input.Open, CancellationToken = source.Token }.RunAsync(new FakeEngine(), "request");
+
+        Assert.Equal(new CliResult(130, string.Empty, string.Empty), result);
     }
 }

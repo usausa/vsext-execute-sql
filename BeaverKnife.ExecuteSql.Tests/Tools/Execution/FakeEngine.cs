@@ -8,16 +8,16 @@ internal sealed class FakeEngine : IDatabaseEngine
 
     public List<string> Calls { get; } = [];
 
-    public Func<Task> Opening { get; init; } = static () => Task.CompletedTask;
+    public Func<CancellationToken, Task> Opening { get; init; } = static _ => Task.CompletedTask;
 
-    public Func<ExecutionUnit, Task> Execute { get; init; } = static _ => Task.CompletedTask;
+    public Func<ExecutionUnit, CancellationToken, Task> Execute { get; init; } = static (_, _) => Task.CompletedTask;
 
     public IReadOnlyList<ExecutionUnit> Split(string sql) => StatementReader.Read(sql, static (_, _) => true);
 
     public async Task<IDatabaseSession> OpenAsync(string connectionString, int commandTimeout, CancellationToken cancellationToken)
     {
         Calls.Add($"open {connectionString} {commandTimeout}");
-        await Opening().ConfigureAwait(true);
+        await Opening(cancellationToken).ConfigureAwait(true);
         cancellationToken.ThrowIfCancellationRequested();
         return new FakeSession(this);
     }
@@ -29,7 +29,7 @@ internal sealed class FakeEngine : IDatabaseEngine
         public Task ExecuteAsync(ExecutionUnit unit, ExecutionWriter writer, CancellationToken cancellationToken)
         {
             engine.Calls.Add($"execute {unit.Text.Trim()}");
-            return engine.Execute(unit);
+            return engine.Execute(unit, cancellationToken);
         }
 
         public ValueTask DisposeAsync()

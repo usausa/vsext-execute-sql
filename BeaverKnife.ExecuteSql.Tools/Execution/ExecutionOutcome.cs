@@ -4,5 +4,6 @@ internal enum ExecutionOutcome
 {
     Succeeded,
     SqlFailed,
-    NotExecuted
+    NotExecuted,
+    Canceled
 }

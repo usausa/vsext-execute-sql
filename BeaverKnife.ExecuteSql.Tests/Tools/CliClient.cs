@@ -11,6 +11,8 @@ internal sealed class CliClient
 
     public byte[] Input { get; init; } = [];
 
+    public Func<Stream>? OpenInput { get; init; }
+
     public Func<MemoryStream> CreateOutput { get; init; } = static () => new MemoryStream();
 
     public Action<string> ChangeDirectory { get; init; } = static _ => { };
@@ -21,7 +23,7 @@ internal sealed class CliClient
     {
         var outputs = new List<MemoryStream>();
         var errors = new List<MemoryStream>();
-        var environment = new CliEnvironment(CurrentDirectory, () => new MemoryStream(Input), () => Add(outputs, CreateOutput()), () => Add(errors, new MemoryStream()), ChangeDirectory);
+        var environment = new CliEnvironment(CurrentDirectory, OpenInput ?? (() => new MemoryStream(Input)), () => Add(outputs, CreateOutput()), () => Add(errors, new MemoryStream()), ChangeDirectory);
         var exitCode = await new CliApplication("Test.", engine, environment).RunAsync(args, CancellationToken).ConfigureAwait(true);
         return new CliResult(exitCode, GetText(outputs), GetText(errors));
     }

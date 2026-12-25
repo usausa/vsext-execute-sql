@@ -16,7 +16,8 @@ public sealed class MessageWriterTests
         { new ErrorEvent("42601", "a") { Line = 3, Column = 8 }, "Sql/query.sql(3,8): error 42601: a" },
         { new ErrorEvent(null, "a") { Line = 1, Column = 2 }, "Sql/query.sql(1,2): error: a" },
         { new ErrorEvent("14", "a"), "error 14: a" },
-        { new ErrorEvent(null, "a"), "error: a" }
+        { new ErrorEvent(null, "a"), "error: a" },
+        { new EndEvent(ExecutionStatus.Canceled, 1), "Canceled." }
     };
 
     [Theory]
@@ -39,6 +40,7 @@ public sealed class MessageWriterTests
 
         messages.Write(new StartEvent(1, 1, "1.0.0", "SQLite"));
         messages.Write(new EndEvent(ExecutionStatus.Ok, 1));
+        messages.Write(new EndEvent(ExecutionStatus.Error, 1));
 
         Assert.Equal(string.Empty, writer.ToString());
     }

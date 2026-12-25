@@ -14,7 +14,7 @@ public sealed class ExecutionRunnerTests
     {
         var engine = new FakeEngine();
 
-        var result = await RequestClient.RunAsync(engine, RequestClient.CreateRequest(Script, "x", "base"), x => engine.Calls.Add($"move {x}"));
+        var result = await RequestClient.RunAsync(engine, RequestClient.CreateRequest(Script, "x", "base"), changeDirectory: x => engine.Calls.Add($"move {x}"));
 
         Assert.Equal(["move base", "open x 1", "execute a;", "execute b;", "execute c;", "execute d;", "close"], engine.Calls);
         Assert.Equal(0, result.ExitCode);
@@ -69,7 +69,7 @@ public sealed class ExecutionRunnerTests
     [Fact]
     public async Task ConnectionErrorIsWritten()
     {
-        var engine = new FakeEngine { Opening = static () => Task.FromException(new ConnectionException("14", "Cannot open 'x'.", new InvalidOperationException("y"))) };
+        var engine = new FakeEngine { Opening = static _ => Task.FromException(new ConnectionException("14", "Cannot open 'x'.", new InvalidOperationException("y"))) };
 
         var result = await RequestClient.RunAsync(engine, RequestClient.CreateRequest(Script));
 
@@ -79,15 +79,93 @@ public sealed class ExecutionRunnerTests
         Assert.Equal(2, result.Events.Count);
     }
 
+    [Theory]
+    [InlineData("return", false)]
+    [InlineData("return", true)]
+    [InlineData("cancel", false)]
+    [InlineData("fail", true)]
+    public async Task CanceledStatementIsLast(string end, bool continueOnError)
+    {
+        var input = new RequestInput();
+        var engine = new FakeEngine
+        {
+            Execute = async (unit, token) =>
+            {
+                if (unit.Keyword != "B")
+                {
+                    return;
+                }
+
+                input.Close();
+                await Task.Delay(Timeout.InfiniteTimeSpan, token).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+                if (end != "return")
+                {
+                    throw end == "fail" ? new InvalidOperationException("failed") : new OperationCanceledException(token);
+                }
+            }
+        };
+
+        var result = await RequestClient.RunAsync(engine, RequestClient.CreateRequest(Script, continueOnError: continueOnError), input);
+
+        Assert.Equal(["execute a;", "execute b;", "close"], engine.Calls[1..]);
+        Assert.Equal(130, result.ExitCode);
+        Assert.Equal(["""{"event":"message","severity":"warning","text":"2 statements were not executed."}"""], result.Body);
+        Assert.Equal(ExecutionStatus.Canceled, Assert.IsType<EndEvent>(result.Events[^1]).Status);
+    }
+
+    [Fact]
+    public async Task CanceledConnectionIsNotError()
+    {
+        var input = new RequestInput();
+        var engine = new FakeEngine
+        {
+            Opening = token =>
+            {
+                input.Close();
+                return Task.Delay(Timeout.InfiniteTimeSpan, token);
+            }
+        };
+
+        var result = await RequestClient.RunAsync(engine, RequestClient.CreateRequest(Script), input);
+
+        Assert.Equal(130, result.ExitCode);
+        Assert.Equal(ExecutionStatus.Canceled, Assert.IsType<EndEvent>(Assert.Single(result.Events)).Status);
+    }
+
+    [Fact]
+    public async Task ErrorBeforeCancelIsKept()
+    {
+        var input = new RequestInput();
+        var engine = new FakeEngine
+        {
+            Execute = (unit, token) =>
+            {
+                if (unit.Keyword == "A")
+                {
+                    return Task.FromException(new InvalidOperationException("failed"));
+                }
+
+                input.Close();
+                return Task.Delay(Timeout.InfiniteTimeSpan, token);
+            }
+        };
+
+        var result = await RequestClient.RunAsync(engine, RequestClient.CreateRequest("a; b;", continueOnError: true), input);
+
+        Assert.Equal(130, result.ExitCode);
+        Assert.Equal(["""{"event":"error","text":"failed","line":1,"column":1}"""], result.Body);
+        Assert.Equal(ExecutionStatus.Canceled, Assert.IsType<EndEvent>(result.Events[^1]).Status);
+    }
+
     [Fact]
     public async Task ElapsedTimeDoesNotIncludeConnection()
     {
         var watch = new Stopwatch();
         var engine = new FakeEngine
         {
-            Opening = async () =>
+            Opening = async token =>
             {
-                await Task.Delay(500).ConfigureAwait(true);
+                await Task.Delay(500, token).ConfigureAwait(true);
                 watch.Start();
             }
         };
@@ -142,6 +220,6 @@ public sealed class ExecutionRunnerTests
 
     private static FakeEngine CreateFailingEngine(string statement, Exception exception) => new()
     {
-        Execute = unit => unit.Text.Trim() == statement ? Task.FromException(exception) : Task.CompletedTask
+        Execute = (unit, _) => unit.Text.Trim() == statement ? Task.FromException(exception) : Task.CompletedTask
     };
 }

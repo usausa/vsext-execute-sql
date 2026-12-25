@@ -43,8 +43,7 @@ internal sealed class SqliteEngine : IDatabaseEngine
     {
         var builder = new SqliteConnectionStringBuilder(connectionString)
         {
-            Pooling = false,
-            DefaultTimeout = commandTimeout
+            Pooling = false
         };
         if (!builder.ShouldSerialize("Mode"))
         {
@@ -62,7 +61,7 @@ internal sealed class SqliteEngine : IDatabaseEngine
             throw new ConnectionException(ex.SqliteErrorCode.ToString(CultureInfo.InvariantCulture), $"Cannot open '{GetFullPath(builder.DataSource)}'.", ex);
         }
 
-        return new SqliteSession(connection);
+        return new SqliteSession(connection, commandTimeout);
     }
 
     private static string GetFullPath(string dataSource) =>

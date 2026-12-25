@@ -256,17 +256,51 @@ public sealed class RunHandlerTests : IDisposable
         Assert.StartsWith("error 14: Cannot open '", result.Error, StringComparison.Ordinal);
     }
 
-    [Fact]
-    public async Task CanceledExecutionReturnsOwnExitCode()
+    [Theory]
+    [InlineData("table", "Canceled.", "")]
+    [InlineData("csv", "Canceled.", "")]
+    [InlineData("tsv", "Canceled.", "")]
+    [InlineData("json", "", """{"results":[],"affected":[],"messages":[],"errors":[],"status":"canceled","elapsedMs":""")]
+    [InlineData("ndjson", "", """{"event":"end","status":"canceled","elapsedMs":""")]
+    public async Task CancelIsReported(string format, string error, string output)
     {
         using var source = new CancellationTokenSource();
-        var canceled = new FakeEngine { Opening = source.CancelAsync };
+        var canceled = new FakeEngine { Opening = _ => source.CancelAsync() };
         var client = new CliClient { Input = "x;"u8.ToArray(), CancellationToken = source.Token };
 
-        var result = await client.RunAsync(canceled, "run", "-", "--connection-string", "Data Source=a");
+        var result = await client.RunAsync(canceled, "run", "-", "--connection-string", "Data Source=a", "--format", format);
+
+        Assert.Equal(130, result.ExitCode);
+        Assert.Equal(error, result.Error.TrimEnd());
+        Assert.StartsWith(output, result.Output, StringComparison.Ordinal);
+        Assert.Equal(output.Length == 0, result.Output.Length == 0);
+        Assert.Equal(["open Data Source=a 0"], canceled.Calls);
+    }
+
+    [Fact]
+    public async Task CancelWhileReadingInputWritesNothing()
+    {
+        using var source = new CancellationTokenSource(100);
+        var client = new CliClient { OpenInput = static () => new UnresponsiveStream(), CancellationToken = source.Token };
+
+        var result = await client.RunAsync(engine, "run", "-", "--connection-string", "Data Source=a", "--format", "json");
 
         Assert.Equal(new CliResult(130, string.Empty, string.Empty), result);
-        Assert.Equal(["open Data Source=a 0"], canceled.Calls);
+        Assert.Empty(engine.Calls);
+    }
+
+    [Fact]
+    public async Task CancelInTerminalWritesNothing()
+    {
+        var input = new RequestInput();
+        await input.WriteAsync("x;\n");
+        input.Close(new OperationCanceledException());
+        var client = new CliClient { OpenInput = input.Open };
+
+        var result = await client.RunAsync(engine, "run", "-", "--connection-string", "Data Source=a", "--format", "json");
+
+        Assert.Equal(new CliResult(130, string.Empty, string.Empty), result);
+        Assert.Empty(engine.Calls);
     }
 
     [Theory]

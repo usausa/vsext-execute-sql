@@ -1,5 +1,6 @@
 namespace BeaverKnife.ExecuteSql.Tools.Sqlite;
 
+using System.Diagnostics;
 using System.Globalization;
 using System.Text;
 
@@ -13,13 +14,18 @@ using SQLitePCL;
 
 internal sealed class SqliteSession : IDatabaseSession
 {
+    private const int LockInterval = 1;
+
     private static readonly string[] NumberTypes = ["INT", "REAL", "FLOA", "DOUB", "NUM", "DEC"];
 
     private readonly SqliteConnection connection;
 
-    public SqliteSession(SqliteConnection connection)
+    private readonly int commandTimeout;
+
+    public SqliteSession(SqliteConnection connection, int commandTimeout)
     {
         this.connection = connection;
+        this.commandTimeout = commandTimeout;
     }
 
     public string Server => $"SQLite {connection.ServerVersion}";
@@ -28,30 +34,33 @@ internal sealed class SqliteSession : IDatabaseSession
 
     public async Task ExecuteAsync(ExecutionUnit unit, ExecutionWriter writer, CancellationToken cancellationToken)
     {
+        var interrupter = new SqliteInterrupter(connection.Handle!, cancellationToken);
+        await using var interrupterScope = interrupter.ConfigureAwait(false);
         try
         {
             var command = connection.CreateCommand();
             await using var commandScope = command.ConfigureAwait(false);
+            command.CommandTimeout = LockInterval;
 #pragma warning disable CA2100
             command.CommandText = unit.Text;
 #pragma warning restore CA2100
-            var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+            var reader = ExecuteReader(command, writer, cancellationToken);
             await using var readerScope = reader.ConfigureAwait(false);
             do
             {
                 if (reader.FieldCount > 0)
                 {
-                    await writer.WriteResultAsync(reader, ReadColumns(reader), x => ReadValue(reader, x), cancellationToken).ConfigureAwait(false);
+                    await writer.WriteResultAsync(reader, ReadColumns(reader), x => ReadValue(reader, x), CancellationToken.None).ConfigureAwait(false);
                 }
             }
-            while (await reader.NextResultAsync(cancellationToken).ConfigureAwait(false));
+            while (await reader.NextResultAsync(CancellationToken.None).ConfigureAwait(false));
 
             if (unit.Keyword is "INSERT" or "UPDATE" or "DELETE" or "REPLACE")
             {
                 writer.Write(new AffectedEvent(reader.RecordsAffected, unit.Keyword));
             }
         }
-        catch (SqliteException ex)
+        catch (SqliteException ex) when (ex.SqliteErrorCode != raw.SQLITE_INTERRUPT)
         {
             writer.Write(CreateError(unit, ex));
         }
@@ -60,6 +69,31 @@ internal sealed class SqliteSession : IDatabaseSession
             writer.Write(unit.CreateError(null, $"The parameter '{unit.Text[variable.Start..variable.End]}' has no value.", variable.Start));
         }
     }
+
+    private SqliteDataReader ExecuteReader(SqliteCommand command, ExecutionWriter writer, CancellationToken cancellationToken)
+    {
+        var start = Stopwatch.GetTimestamp();
+        var isWaiting = false;
+        while (true)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            try
+            {
+                return command.ExecuteReader();
+            }
+            catch (SqliteException ex) when (CanWait(ex, Stopwatch.GetElapsedTime(start)))
+            {
+                if (!isWaiting)
+                {
+                    writer.Write(new MessageEvent(MessageSeverity.Info, "Waiting for a lock held by another process."));
+                    isWaiting = true;
+                }
+            }
+        }
+    }
+
+    private bool CanWait(SqliteException exception, TimeSpan elapsed) =>
+        (exception.SqliteErrorCode == raw.SQLITE_BUSY) && (exception.SqliteExtendedErrorCode != raw.SQLITE_BUSY_SNAPSHOT) && ((commandTimeout == 0) || (elapsed.TotalSeconds < commandTimeout));
 
     private ResultColumn[] ReadColumns(SqliteDataReader reader)
     {

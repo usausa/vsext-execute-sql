@@ -24,11 +24,12 @@ internal sealed class RunHandler
 
     public async Task<int> RunAsync(RunOptions options, CancellationToken cancellationToken)
     {
+        var input = options.File == StandardInput ? await ReadInputAsync(cancellationToken).ConfigureAwait(false) : [];
         using var error = OutputWriter.Create(environment.OpenError());
         var messages = new MessageWriter(error, options.File == StandardInput ? StandardInputName : options.File);
         using var output = OutputFactory.Create(options.Format, environment.OpenOutput(), messages);
         var errors = new List<string>();
-        if (CreateRequest(options, errors) is not { } request)
+        if (CreateRequest(options, input, errors) is not { } request)
         {
             output.WriteFailure(errors.Select(static x => new ErrorEvent(null, x)));
             return ExitCodes.Error;
@@ -38,10 +39,18 @@ internal sealed class RunHandler
         return ExitCodes.FromOutcome(await runner.RunAsync(request, output, cancellationToken).ConfigureAwait(false));
     }
 
-    private ExecuteRequest? CreateRequest(RunOptions options, List<string> errors)
+    private async Task<byte[]> ReadInputAsync(CancellationToken cancellationToken)
+    {
+        using var input = environment.OpenInput();
+        using var buffer = new MemoryStream();
+        await input.CopyToAsync(buffer, cancellationToken).WaitAsync(cancellationToken).ConfigureAwait(false);
+        return buffer.ToArray();
+    }
+
+    private ExecuteRequest? CreateRequest(RunOptions options, byte[] input, List<string> errors)
     {
         var path = options.File == StandardInput ? null : Path.GetFullPath(options.File, environment.CurrentDirectory);
-        if (ReadSql(path, errors) is not { } sql)
+        if (ReadSql(path, input, errors) is not { } sql)
         {
             return null;
         }
@@ -70,11 +79,11 @@ internal sealed class RunHandler
         };
     }
 
-    private string? ReadSql(string? path, List<string> errors)
+    private static string? ReadSql(string? path, byte[] input, List<string> errors)
     {
         try
         {
-            return SqlDecoder.Decode(path is null ? ReadInput() : File.ReadAllBytes(path));
+            return SqlDecoder.Decode(path is null ? input : File.ReadAllBytes(path));
         }
         catch (DecoderFallbackException)
         {
@@ -86,13 +95,5 @@ internal sealed class RunHandler
         }
 
         return null;
-    }
-
-    private byte[] ReadInput()
-    {
-        using var input = environment.OpenInput();
-        using var buffer = new MemoryStream();
-        input.CopyTo(buffer);
-        return buffer.ToArray();
     }
 }

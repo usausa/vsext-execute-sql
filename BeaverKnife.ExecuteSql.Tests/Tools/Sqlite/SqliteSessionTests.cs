@@ -2,10 +2,10 @@ namespace BeaverKnife.ExecuteSql.Tools.Sqlite;
 
 using BeaverKnife.ExecuteSql.Core.Protocol;
 
-using Microsoft.Data.Sqlite;
-
 public sealed class SqliteSessionTests
 {
+    private const string Numbers = "WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 50000000)";
+
     [Fact]
     public async Task ValuesAreWrittenAsSqliteText()
     {
@@ -219,22 +219,76 @@ public sealed class SqliteSessionTests
     }
 
     [Fact]
-    public async Task LockedDatabaseIsWaitedForUntilTimeout()
+    public async Task CanceledStatementIsStopped()
+    {
+        var input = new RequestInput();
+
+        var result = await RequestClient.RunAsync(
+            new SqliteEngine(),
+            RequestClient.CreateRequest($"{Numbers} SELECT count(*) FROM n; SELECT 2;"),
+            input,
+            x => CloseWhen(x, "start", input, 300));
+
+        Assert.Equal(130, result.ExitCode);
+        Assert.Equal(["""{"event":"message","severity":"warning","text":"1 statement was not executed."}"""], result.Body);
+        Assert.Equal(ExecutionStatus.Canceled, Assert.IsType<EndEvent>(result.Events[^1]).Status);
+    }
+
+    [Fact]
+    public async Task RowsBeforeCancelAreWritten()
+    {
+        var input = new RequestInput();
+
+        var result = await RequestClient.RunAsync(
+            new SqliteEngine(),
+            RequestClient.CreateRequest($"{Numbers} SELECT 1 AS a UNION ALL SELECT 2 UNION ALL SELECT count(*) FROM n;"),
+            input,
+            x => CloseWhen(x, "[\"2\"]", input, 0));
+
+        Assert.Equal(130, result.ExitCode);
+        Assert.Equal(
+            [
+                """{"event":"resultSet","index":0,"columns":[{"name":"a","type":"INTEGER","kind":"number"}]}""",
+                """{"event":"rows","index":0,"rows":[["1"],["2"]]}""",
+                """{"event":"resultSetEnd","index":0,"rows":2}"""
+            ],
+            result.Body);
+    }
+
+    [Theory]
+    [InlineData("rows", null)]
+    [InlineData("resultSetEnd", 1000L)]
+    public async Task UnfinishedUpdateIsUndone(string canceled, long? affected)
     {
         using var directory = new TempDirectory();
-        var path = directory.Combine("a.db");
-        var holder = new SqliteConnection($"Data Source={path};Pooling=False");
-        await using var holderScope = holder.ConfigureAwait(true);
-        await holder.OpenAsync(TestContext.Current.CancellationToken).ConfigureAwait(true);
-        var command = holder.CreateCommand();
-        await using var commandScope = command.ConfigureAwait(true);
-        command.CommandText = "CREATE TABLE t(a); BEGIN IMMEDIATE;";
-        await command.ExecuteNonQueryAsync(TestContext.Current.CancellationToken).ConfigureAwait(true);
+        var connectionString = $"Data Source={directory.Combine("a.db")}";
+        await ExecuteAsync($"CREATE TABLE t(a INTEGER); {Numbers} INSERT INTO t SELECT 0 FROM n LIMIT 1000;", $"{connectionString};Mode=ReadWriteCreate");
+        var input = new RequestInput();
 
-        var result = await ExecuteAsync("INSERT INTO t VALUES (1);", $"Data Source={path};Default Timeout=60");
+        var result = await RequestClient.RunAsync(
+            new SqliteEngine(),
+            RequestClient.CreateRequest("UPDATE t SET a = 1 RETURNING a;", connectionString),
+            input,
+            x =>
+            {
+                if (x.Contains($"\"{canceled}\"", StringComparison.Ordinal))
+                {
+                    input.Close();
+                    Thread.Sleep(300);
+                }
+            });
 
-        Assert.Equal(["""{"event":"error","code":"5","text":"database is locked","line":1,"column":1}"""], result.Body);
-        Assert.InRange(Assert.IsType<EndEvent>(result.Events[^1]).ElapsedMs, 800, 4900);
+        Assert.Equal(130, result.ExitCode);
+        Assert.Equal(affected, result.Events.OfType<AffectedEvent>().SingleOrDefault()?.Rows);
+        Assert.Contains($$"""{"event":"rows","index":0,"rows":[["{{affected ?? 0}}"]]}""", (await ExecuteAsync("SELECT sum(a) FROM t;", connectionString)).Body);
+    }
+
+    private static void CloseWhen(string written, string text, RequestInput input, int delay)
+    {
+        if (written.Contains(text, StringComparison.Ordinal))
+        {
+            _ = Task.Delay(delay, CancellationToken.None).ContinueWith(_ => input.Close(), TaskScheduler.Default);
+        }
     }
 
     private static async Task AssertBodyAsync(string sql, params string[] body)

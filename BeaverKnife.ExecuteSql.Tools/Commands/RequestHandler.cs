@@ -1,6 +1,5 @@
 namespace BeaverKnife.ExecuteSql.Tools.Commands;
 
-using System.Text;
 using System.Text.Json;
 
 using BeaverKnife.ExecuteSql.Core.Protocol;
@@ -21,13 +20,25 @@ internal sealed class RequestHandler
 
     public async Task<int> RunAsync(CancellationToken cancellationToken)
     {
-        using var reader = new StreamReader(environment.OpenInput(), Encoding.UTF8);
+        var input = new InputLineReader(environment.OpenInput());
+        var line = await input.ReadLineAsync(cancellationToken).ConfigureAwait(false) ?? string.Empty;
+        using var source = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        var execution = Task.Run(() => ExecuteAsync(line, source.Token), CancellationToken.None);
+        if (await Task.WhenAny(execution, input.Completion).ConfigureAwait(false) != execution)
+        {
+            await source.CancelAsync().ConfigureAwait(false);
+        }
+
+        return await execution.ConfigureAwait(false);
+    }
+
+    private async Task<int> ExecuteAsync(string line, CancellationToken cancellationToken)
+    {
         using var output = new NdjsonOutput(environment.OpenOutput());
-        var line = await reader.ReadLineAsync(cancellationToken).ConfigureAwait(false);
         ExecuteRequest request;
         try
         {
-            request = RequestReader.ReadRequest(line ?? string.Empty);
+            request = RequestReader.ReadRequest(line);
         }
         catch (JsonException ex)
         {

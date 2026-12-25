@@ -32,14 +32,17 @@ internal sealed class ExecutionRunner
         {
             outcome = await ExecuteAsync(request, writer, watch, cancellationToken).ConfigureAwait(false);
         }
+        catch (OperationCanceledException)
+        {
+            outcome = ExecutionOutcome.Canceled;
+        }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            writer.Write(new ErrorEvent((ex as ConnectionException)?.Code, GetMessage(ex)));
+            writer.Write(new ErrorEvent(GetCode(ex), GetMessage(ex)));
             outcome = ExecutionOutcome.NotExecuted;
         }
 
-        var status = outcome == ExecutionOutcome.Succeeded ? ExecutionStatus.Ok : ExecutionStatus.Error;
-        writer.Write(new EndEvent(status, Math.Round(watch.Elapsed.TotalMilliseconds, 1)));
+        writer.Write(new EndEvent(GetStatus(outcome), Math.Round(watch.Elapsed.TotalMilliseconds, 1)));
         return outcome;
     }
 
@@ -87,22 +90,31 @@ internal sealed class ExecutionRunner
 
     private static async Task ExecuteUnitsAsync(IDatabaseSession session, IReadOnlyList<ExecutionUnit> units, bool continueOnError, ExecutionWriter writer, CancellationToken cancellationToken)
     {
-        for (var i = 0; i < units.Count; i++)
+        var count = 0;
+        try
         {
-            try
+            while ((count < units.Count) && (continueOnError || !writer.HasErrors))
             {
-                await session.ExecuteAsync(units[i], writer, cancellationToken).ConfigureAwait(false);
+                await ExecuteUnitAsync(session, units[count++], writer, cancellationToken).ConfigureAwait(false);
+                cancellationToken.ThrowIfCancellationRequested();
             }
-            catch (Exception ex) when (ex is not OperationCanceledException)
-            {
-                writer.Write(units[i].CreateError(null, GetMessage(ex)));
-            }
+        }
+        finally
+        {
+            WriteSkipped(writer, units.Count - count);
+        }
+    }
 
-            if (writer.HasErrors && !continueOnError)
-            {
-                WriteSkipped(writer, units.Count - i - 1);
-                return;
-            }
+    private static async Task ExecuteUnitAsync(IDatabaseSession session, ExecutionUnit unit, ExecutionWriter writer, CancellationToken cancellationToken)
+    {
+        try
+        {
+            await session.ExecuteAsync(unit, writer, cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            writer.Write(unit.CreateError(null, GetMessage(ex)));
         }
     }
 
@@ -113,6 +125,8 @@ internal sealed class ExecutionRunner
             writer.Write(new MessageEvent(MessageSeverity.Warning, count == 1 ? "1 statement was not executed." : $"{count} statements were not executed."));
         }
     }
+
+    private static string? GetCode(Exception exception) => (exception as ConnectionException)?.Code;
 
     private static string GetMessage(Exception exception)
     {
@@ -127,4 +141,11 @@ internal sealed class ExecutionRunner
 
         return message;
     }
+
+    private static ExecutionStatus GetStatus(ExecutionOutcome outcome) => outcome switch
+    {
+        ExecutionOutcome.Succeeded => ExecutionStatus.Ok,
+        ExecutionOutcome.Canceled => ExecutionStatus.Canceled,
+        _ => ExecutionStatus.Error
+    };
 }

@@ -27,6 +27,9 @@ internal sealed class MessageWriter
             case ErrorEvent error:
                 writer.WriteLine($"{FormatLocation(error)}error{(error.Code is null ? string.Empty : $" {error.Code}")}: {error.Text}");
                 break;
+            case EndEvent { Status: ExecutionStatus.Canceled }:
+                writer.WriteLine("Canceled.");
+                break;
         }
 
         writer.Flush();

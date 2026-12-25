@@ -45,7 +45,35 @@ public sealed class ProgramTests : IDisposable
         Assert.True(File.Exists(directory.Combine("データ.db")));
     }
 
+    [Fact]
+    public async Task ClosedInputCancelsOtherProcess()
+    {
+        var request = RequestClient.CreateRequest("WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 100000000) SELECT count(*) FROM n;", baseDirectory: directory.Path);
+        using var process = Start("request");
+        await process.StandardInput.WriteAsync(RequestWriter.WriteRequest(request) + "\n");
+        await process.StandardInput.FlushAsync(TestContext.Current.CancellationToken);
+
+        var start = await process.StandardOutput.ReadLineAsync(TestContext.Current.CancellationToken);
+        process.StandardInput.Close();
+        var end = await process.StandardOutput.ReadToEndAsync(TestContext.Current.CancellationToken);
+        await process.WaitForExitAsync(TestContext.Current.CancellationToken);
+
+        Assert.IsType<StartEvent>(EventReader.Read(start!));
+        Assert.Equal(ExecutionStatus.Canceled, Assert.IsType<EndEvent>(Assert.Single(RequestClient.ReadEvents(end))).Status);
+        Assert.Equal(130, process.ExitCode);
+    }
+
     private async Task<CliResult> RunAsync(string input, params string[] args)
+    {
+        using var process = Start(args);
+        await process.StandardInput.WriteAsync(input).ConfigureAwait(true);
+        await process.StandardInput.FlushAsync(TestContext.Current.CancellationToken).ConfigureAwait(true);
+        var texts = await Task.WhenAll(ReadAsync(process.StandardOutput), ReadAsync(process.StandardError)).ConfigureAwait(true);
+        await process.WaitForExitAsync(TestContext.Current.CancellationToken).ConfigureAwait(true);
+        return new CliResult(process.ExitCode, texts[0], texts[1]);
+    }
+
+    private Process Start(params string[] args)
     {
         var startInfo = new ProcessStartInfo("dotnet", [Path.Combine(AppContext.BaseDirectory, "BeaverKnife.ExecuteSql.Tools.Sqlite.dll"), .. args])
         {
@@ -57,12 +85,7 @@ public sealed class ProgramTests : IDisposable
             CreateNoWindow = true
         };
 
-        using var process = Process.Start(startInfo)!;
-        await process.StandardInput.WriteAsync(input).ConfigureAwait(true);
-        await process.StandardInput.FlushAsync(TestContext.Current.CancellationToken).ConfigureAwait(true);
-        var texts = await Task.WhenAll(ReadAsync(process.StandardOutput), ReadAsync(process.StandardError)).ConfigureAwait(true);
-        await process.WaitForExitAsync(TestContext.Current.CancellationToken).ConfigureAwait(true);
-        return new CliResult(process.ExitCode, texts[0], texts[1]);
+        return Process.Start(startInfo)!;
     }
 
     private static async Task<string> ReadAsync(StreamReader reader)

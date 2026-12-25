@@ -1,5 +1,6 @@
 namespace BeaverKnife.ExecuteSql.Tools.Commands;
 
+using System.IO.Pipelines;
 using System.Text;
 
 internal static class ConsoleStreams
@@ -16,17 +17,29 @@ internal static class ConsoleStreams
     }
 
     public static Stream OpenInput() =>
-        Console.IsInputRedirected || !OperatingSystem.IsWindows() ? Console.OpenStandardInput() : ReadLines();
+        Console.IsInputRedirected || !OperatingSystem.IsWindows() ? Console.OpenStandardInput() : OpenTerminal();
 
-    private static MemoryStream ReadLines()
+    private static Stream OpenTerminal()
     {
-        var text = new StringBuilder();
-        while ((Console.ReadLine() is { } line) && !line.StartsWith(EndOfInput))
+        var pipe = new Pipe();
+        _ = Task.Run(() => ReadLinesAsync(pipe.Writer));
+        return pipe.Reader.AsStream();
+    }
+
+    private static async Task ReadLinesAsync(PipeWriter writer)
+    {
+        while (Console.ReadLine() is { } line)
         {
-            text.AppendLine(line);
+            if (line.StartsWith(EndOfInput))
+            {
+                await writer.CompleteAsync().ConfigureAwait(false);
+                return;
+            }
+
+            await writer.WriteAsync(Encoding.UTF8.GetBytes(line + Environment.NewLine)).ConfigureAwait(false);
         }
 
-        return new MemoryStream(Encoding.UTF8.GetBytes(text.ToString()));
+        await writer.CompleteAsync(new OperationCanceledException()).ConfigureAwait(false);
     }
 
     public static Stream OpenOutput() => Transcode(Console.OpenStandardOutput(), Console.IsOutputRedirected);

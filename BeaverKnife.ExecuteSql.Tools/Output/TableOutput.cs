@@ -36,8 +36,8 @@ internal sealed class TableOutput : IExecutionOutput
             case RowsEvent x:
                 rows.AddRange(x.Rows.Select(CreateRow));
                 break;
-            case ResultSetEndEvent:
-                WriteTable();
+            case ResultSetEndEvent resultSetEnd:
+                WriteTable(resultSetEnd);
                 rows.Clear();
                 break;
             default:
@@ -57,7 +57,7 @@ internal sealed class TableOutput : IExecutionOutput
         return row;
     }
 
-    private void WriteTable()
+    private void WriteTable(ResultSetEndEvent resultSetEnd)
     {
         WriteNames();
         writer.WriteLine($"-{String.Join("-+-", columns.Select(static x => new string('-', x.Width)))}-");
@@ -66,9 +66,15 @@ internal sealed class TableOutput : IExecutionOutput
             WriteRow(row);
         }
 
-        writer.WriteLine(rows.Count == 1 ? "(1 row)" : $"({rows.Count} rows)");
+        writer.WriteLine(FormatCount(resultSetEnd));
         writer.WriteLine();
         writer.Flush();
+    }
+
+    private static string FormatCount(ResultSetEndEvent resultSetEnd)
+    {
+        var rows = resultSetEnd.Rows == 1 ? "1 row" : $"{resultSetEnd.Rows} rows";
+        return resultSetEnd.Total is null ? $"(first {rows})" : $"({rows})";
     }
 
     private void WriteNames()
