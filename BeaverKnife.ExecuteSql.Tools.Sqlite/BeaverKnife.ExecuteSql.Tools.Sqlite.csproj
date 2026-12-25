@@ -6,7 +6,7 @@
     <PublishAot>true</PublishAot>
     <PackAsTool>true</PackAsTool>
     <ToolCommandName>execute-sql-sqlite</ToolCommandName>
-    <ToolPackageRuntimeIdentifiers>win-x64;win-arm64;any</ToolPackageRuntimeIdentifiers>
+    <RuntimeIdentifiers>win-x64;win-arm64;any</RuntimeIdentifiers>
     <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
     <RollForward>Major</RollForward>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
@@ -18,7 +18,6 @@
     <Description>Command-line tool to execute SQL files on SQLite.</Description>
     <PackageTags>sql sqlite tools</PackageTags>
     <PackageReadmeFile>README.md</PackageReadmeFile>
-    <IncludeSymbols>false</IncludeSymbols>
   </PropertyGroup>
 
   <ItemGroup>
@@ -33,5 +32,15 @@
     <ProjectReference Include="../BeaverKnife.ExecuteSql.Tools/BeaverKnife.ExecuteSql.Tools.csproj" />
     <None Include="../README.md" Pack="true" PackagePath="/" />
   </ItemGroup>
+
+  <PropertyGroup>
+    <NativeRuntimeIdentifiers>;win-x64;win-x86;win-arm64;linux-x64;linux-arm;linux-arm64;linux-musl-x64;linux-musl-arm;linux-musl-arm64;osx-x64;osx-arm64;</NativeRuntimeIdentifiers>
+  </PropertyGroup>
+
+  <Target Name="RemoveUnusedNatives" AfterTargets="ResolvePackageAssets">
+    <ItemGroup>
+      <RuntimeTargetsCopyLocalItems Remove="@(RuntimeTargetsCopyLocalItems)" Condition="!$(NativeRuntimeIdentifiers.Contains(';%(RuntimeTargetsCopyLocalItems.RuntimeIdentifier);'))" />
+    </ItemGroup>
+  </Target>
 
 </Project>

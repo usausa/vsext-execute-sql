@@ -1,2 +1,16 @@
 <Project>
+
+  <PropertyGroup Condition="'$(PackAsTool)' == 'true'">
+    <IncludeSymbols>false</IncludeSymbols>
+  </PropertyGroup>
+
+  <PropertyGroup Condition="'$(PackAsTool)' == 'true' and '$(RuntimeIdentifier)' != '' and '$(RuntimeIdentifier)' != 'any'">
+    <CopyOutputSymbolsToPublishDirectory>false</CopyOutputSymbolsToPublishDirectory>
+    <PublishReferencesSymbols>false</PublishReferencesSymbols>
+  </PropertyGroup>
+
+  <ItemGroup Condition="'$(PackAsTool)' == 'true'">
+    <ToolPackageRuntimeIdentifiersToPack Include="$(RuntimeIdentifiers)" />
+  </ItemGroup>
+
 </Project>
