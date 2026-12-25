@@ -1,0 +1,247 @@
+namespace BeaverKnife.ExecuteSql.Tools.Sqlite;
+
+using BeaverKnife.ExecuteSql.Core.Protocol;
+
+using Microsoft.Data.Sqlite;
+
+public sealed class SqliteSessionTests
+{
+    [Fact]
+    public async Task ValuesAreWrittenAsSqliteText()
+    {
+        await AssertBodyAsync(
+            """
+            CREATE TABLE t(a, b);
+            INSERT INTO t VALUES (9223372036854775807, 1.0), (1e300, -0.0), (9e999, 0.1), ('', '日本😀'), (x'', x'00FF'), (NULL, char(97, 0, 98));
+            SELECT * FROM t;
+            """,
+            """{"event":"affected","rows":6,"statement":"INSERT"}""",
+            """{"event":"resultSet","index":0,"columns":[{"name":"a","type":"INTEGER","kind":"number","nullable":true},{"name":"b","type":"REAL","kind":"number","nullable":true}]}""",
+            """{"event":"rows","index":0,"rows":[["9223372036854775807","1.0"],["1.0e+300","0.0"],["Inf","0.1"],["","日本\uD83D\uDE00"],["0x","0x00FF"],[null,"a\u0000b"]]}""",
+            """{"event":"resultSetEnd","index":0,"rows":6,"total":6}""");
+    }
+
+    [Fact]
+    public async Task ResultsAreNumbered()
+    {
+        await AssertBodyAsync(
+            "SELECT 1 AS a; SELECT 2 AS b;",
+            """{"event":"resultSet","index":0,"columns":[{"name":"a","type":"INTEGER","kind":"number"}]}""",
+            """{"event":"rows","index":0,"rows":[["1"]]}""",
+            """{"event":"resultSetEnd","index":0,"rows":1,"total":1}""",
+            """{"event":"resultSet","index":1,"columns":[{"name":"b","type":"INTEGER","kind":"number"}]}""",
+            """{"event":"rows","index":1,"rows":[["2"]]}""",
+            """{"event":"resultSetEnd","index":1,"rows":1,"total":1}""");
+    }
+
+    [Fact]
+    public async Task ColumnsAreDescribed()
+    {
+        await AssertBodyAsync(
+            """
+            CREATE TABLE t(id INTEGER PRIMARY KEY, name TEXT NOT NULL, price DECIMAL(10,2), created DATETIME);
+            CREATE TABLE u(a INTEGER, b TEXT, PRIMARY KEY(a, b)) WITHOUT ROWID;
+            CREATE VIEW v AS SELECT name AS title FROM t;
+            INSERT INTO t VALUES (1, 'a', NULL, '2026-12-25');
+            SELECT t.*, v.title, u.a, 1 + 1 AS n, 1.5, 'x' || 'y' "a b", x'01' AS "a b", NULL AS z FROM t LEFT JOIN v LEFT JOIN u;
+            """,
+            """{"event":"affected","rows":1,"statement":"INSERT"}""",
+            """{"event":"resultSet","index":0,"columns":[{"name":"id","type":"INTEGER","kind":"number"},{"name":"name","type":"TEXT","kind":"text","nullable":false},{"name":"price","type":"DECIMAL(10,2)","kind":"number","nullable":true},{"name":"created","type":"DATETIME","kind":"text","nullable":true},{"name":"title","type":"TEXT","kind":"text","nullable":false},{"name":"a","type":"INTEGER","kind":"number","nullable":false},{"name":"n","type":"INTEGER","kind":"number"},{"name":"1.5","type":"REAL","kind":"number"},{"name":"a b","type":"TEXT","kind":"text"},{"name":"a b","type":"BLOB","kind":"text"},{"name":"z","type":"","kind":"text"}]}""",
+            """{"event":"rows","index":0,"rows":[["1","a",null,"2026-12-25","a",null,"2","1.5","xy","0x01",null]]}""",
+            """{"event":"resultSetEnd","index":0,"rows":1,"total":1}""");
+    }
+
+    [Fact]
+    public async Task NullableIsNotWrittenWithoutTableDefinition()
+    {
+        await AssertBodyAsync(
+            "SELECT key FROM json_each('[1]');",
+            """{"event":"resultSet","index":0,"columns":[{"name":"key","type":"INTEGER","kind":"number"}]}""",
+            """{"event":"rows","index":0,"rows":[["0"]]}""",
+            """{"event":"resultSetEnd","index":0,"rows":1,"total":1}""");
+    }
+
+    [Theory]
+    [InlineData("INTEGER", "number")]
+    [InlineData("REAL", "number")]
+    [InlineData("float", "number")]
+    [InlineData("DOUBLE", "number")]
+    [InlineData("NUMERIC", "number")]
+    [InlineData("decimal(5,2)", "number")]
+    [InlineData("TEXT", "text")]
+    [InlineData("DATETIME", "text")]
+    [InlineData("BLOB", "text")]
+    public async Task EmptyResultIsDescribedByDeclaredType(string type, string kind)
+    {
+        await AssertBodyAsync(
+            $"CREATE TABLE t(a {type}); SELECT a FROM t;",
+            $$"""{"event":"resultSet","index":0,"columns":[{"name":"a","type":"{{type}}","kind":"{{kind}}","nullable":true}]}""",
+            """{"event":"resultSetEnd","index":0,"rows":0,"total":0}""");
+    }
+
+    [Fact]
+    public async Task ChangedRowsAreCounted()
+    {
+        await AssertBodyAsync(
+            """
+            CREATE TABLE t(a INTEGER);
+            CREATE TABLE log(a INTEGER);
+            CREATE TRIGGER r AFTER INSERT ON t BEGIN INSERT INTO log VALUES (NEW.a); INSERT INTO log VALUES (NEW.a); END;
+            INSERT INTO t VALUES (1), (2), (3);
+            WITH x AS (SELECT 1 AS a) UPDATE t SET a = 9 WHERE a IN (SELECT a FROM x);
+            replace into log values (1);
+            DELETE FROM t WHERE a = 5;
+            PRAGMA user_version = 3;
+            CREATE TEMP TABLE s(a);
+            INSERT INTO s VALUES (1), (2);
+            BEGIN;
+            DELETE FROM log;
+            COMMIT;
+            """,
+            """{"event":"affected","rows":3,"statement":"INSERT"}""",
+            """{"event":"affected","rows":1,"statement":"UPDATE"}""",
+            """{"event":"affected","rows":1,"statement":"REPLACE"}""",
+            """{"event":"affected","rows":0,"statement":"DELETE"}""",
+            """{"event":"affected","rows":2,"statement":"INSERT"}""",
+            """{"event":"affected","rows":7,"statement":"DELETE"}""");
+    }
+
+    [Theory]
+    [InlineData(1, """{"event":"rows","index":0,"rows":[["1"]]}""")]
+    [InlineData(2, null)]
+    public async Task ReturnedRowsAreWrittenBeforeCount(int id, string? rows)
+    {
+        var count = rows is null ? 0 : 1;
+        await AssertBodyAsync(
+            $"CREATE TABLE t(id INTEGER); INSERT INTO t VALUES (1); UPDATE t SET id = 1 WHERE id = {id} RETURNING id;",
+            [
+                """{"event":"affected","rows":1,"statement":"INSERT"}""",
+                """{"event":"resultSet","index":0,"columns":[{"name":"id","type":"INTEGER","kind":"number","nullable":true}]}""",
+                .. rows is null ? Array.Empty<string>() : [rows],
+                $$"""{"event":"resultSetEnd","index":0,"rows":{{count}},"total":{{count}}}""",
+                $$"""{"event":"affected","rows":{{count}},"statement":"UPDATE"}"""
+            ]);
+    }
+
+    [Theory]
+    [InlineData("SELECT 1;\r\n  SELCT 2;", "1", "near \\\"SELCT\\\": syntax error", 2, 3)]
+    [InlineData("-- 日本\nSELECT '日本😀', x;", "1", "no such column: x", 2, 16)]
+    [InlineData("SELECT * FROM;", "1", "near \\\";\\\": syntax error", 1, 14)]
+    [InlineData("SELECT 'a;", "1", "unrecognized token: \\\"'a;\\\"", 1, 8)]
+    [InlineData("SELECT 1;\n\n -- a\n SELECT (1", "1", "incomplete input", 4, 2)]
+    [InlineData("SELECT 1;\n SELECT *\n FROM missing;", "1", "no such table: missing", 2, 2)]
+    [InlineData("CREATE TABLE t(a UNIQUE);\nINSERT INTO t VALUES (1), (1);", "19", "UNIQUE constraint failed: t.a", 2, 1)]
+    public async Task ErrorHasPosition(string sql, string code, string text, int line, int column)
+    {
+        var result = await ExecuteAsync(sql);
+
+        Assert.Equal(1, result.ExitCode);
+        Assert.Equal($$"""{"event":"error","code":"{{code}}","text":"{{text}}","line":{{line}},"column":{{column}}}""", result.Body.Last());
+    }
+
+    [Theory]
+    [InlineData("SELECT ':a', /* @b */ @id, ?;", "@id", 23)]
+    [InlineData("SELECT ?, @id;", "?", 8)]
+    public async Task ParameterHasNoValue(string sql, string name, int column)
+    {
+        var result = await ExecuteAsync(sql);
+
+        Assert.Equal([$$"""{"event":"error","text":"The parameter '{{name}}' has no value.","line":1,"column":{{column}}}"""], result.Body);
+    }
+
+    [Fact]
+    public async Task RowsBeforeErrorAreWritten()
+    {
+        await AssertBodyAsync(
+            "SELECT abs(column1) AS a FROM (VALUES (1), (-9223372036854775807 - 1), (3)); SELECT 2;",
+            """{"event":"resultSet","index":0,"columns":[{"name":"a","type":"INTEGER","kind":"number"}]}""",
+            """{"event":"rows","index":0,"rows":[["1"]]}""",
+            """{"event":"resultSetEnd","index":0,"rows":1}""",
+            """{"event":"error","code":"1","text":"integer overflow","line":1,"column":1}""",
+            """{"event":"message","severity":"warning","text":"1 statement was not executed."}""");
+    }
+
+    [Fact]
+    public async Task VersionOfServerIsWritten()
+    {
+        var result = await ExecuteAsync("SELECT 1");
+
+        Assert.Matches(@"^SQLite 3\.\d+\.\d+$", Assert.IsType<StartEvent>(result.Events[0]).Server);
+    }
+
+    [Fact]
+    public async Task MissingFileIsNotCreated()
+    {
+        using var directory = new TempDirectory();
+        var path = directory.Combine("a.db");
+
+        var result = await ExecuteAsync("SELECT 1", $"Data Source={path}");
+
+        Assert.Equal(2, result.ExitCode);
+        var error = Assert.IsType<ErrorEvent>(result.Events[0]);
+        Assert.Equal("14", error.Code);
+        Assert.Equal($"Cannot open '{path}'. SQLite Error 14: 'unable to open database file'.", error.Text);
+        Assert.False(File.Exists(path));
+    }
+
+    [Fact]
+    public async Task UriIsShownAsWritten()
+    {
+        var result = await ExecuteAsync("SELECT 1", "Data Source=file:missing/a.db");
+
+        Assert.Equal("Cannot open 'file:missing/a.db'. SQLite Error 14: 'unable to open database file'.", Assert.IsType<ErrorEvent>(result.Events[0]).Text);
+    }
+
+    [Fact]
+    public async Task FileIsReleasedAfterExecution()
+    {
+        using var directory = new TempDirectory();
+        var path = directory.Combine("a.db");
+
+        var created = await ExecuteAsync("CREATE TABLE t(a); INSERT INTO t VALUES (1);", $"Data Source={path};Mode=ReadWriteCreate");
+        var read = await ExecuteAsync("INSERT INTO t VALUES (2);", $"Data Source={path};Mode=ReadOnly;Pooling=True");
+
+        Assert.Equal(0, created.ExitCode);
+        Assert.Equal("8", Assert.IsType<ErrorEvent>(read.Events[1]).Code);
+        File.Delete(path);
+    }
+
+    [Theory]
+    [InlineData("Server=a;Password=secret")]
+    [InlineData("Data Source=:memory:;Password=secret")]
+    [InlineData("secret")]
+    public async Task PasswordIsNotShown(string connectionString)
+    {
+        var result = await ExecuteAsync("SELECT 1", connectionString);
+
+        Assert.Equal(2, result.ExitCode);
+        Assert.DoesNotContain("secret", Assert.IsType<ErrorEvent>(result.Events[0]).Text, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task LockedDatabaseIsWaitedForUntilTimeout()
+    {
+        using var directory = new TempDirectory();
+        var path = directory.Combine("a.db");
+        var holder = new SqliteConnection($"Data Source={path};Pooling=False");
+        await using var holderScope = holder.ConfigureAwait(true);
+        await holder.OpenAsync(TestContext.Current.CancellationToken).ConfigureAwait(true);
+        var command = holder.CreateCommand();
+        await using var commandScope = command.ConfigureAwait(true);
+        command.CommandText = "CREATE TABLE t(a); BEGIN IMMEDIATE;";
+        await command.ExecuteNonQueryAsync(TestContext.Current.CancellationToken).ConfigureAwait(true);
+
+        var result = await ExecuteAsync("INSERT INTO t VALUES (1);", $"Data Source={path};Default Timeout=60");
+
+        Assert.Equal(["""{"event":"error","code":"5","text":"database is locked","line":1,"column":1}"""], result.Body);
+        Assert.InRange(Assert.IsType<EndEvent>(result.Events[^1]).ElapsedMs, 800, 4900);
+    }
+
+    private static async Task AssertBodyAsync(string sql, params string[] body)
+    {
+        Assert.Equal(body, (await ExecuteAsync(sql).ConfigureAwait(true)).Body);
+    }
+
+    private static Task<RequestResult> ExecuteAsync(string sql, string connectionString = "Data Source=:memory:") =>
+        RequestClient.RunAsync(new SqliteEngine(), RequestClient.CreateRequest(sql, connectionString));
+}
