@@ -72,6 +72,20 @@ internal sealed class SqliteSession : IDatabaseSession
         }
     }
 
+    public async Task<bool> RollbackAsync()
+    {
+        if (raw.sqlite3_get_autocommit(connection.Handle) != 0)
+        {
+            return false;
+        }
+
+        var command = connection.CreateCommand();
+        await using var commandScope = command.ConfigureAwait(false);
+        command.CommandText = "ROLLBACK";
+        await command.ExecuteNonQueryAsync(CancellationToken.None).ConfigureAwait(false);
+        return true;
+    }
+
     private SqliteDataReader ExecuteReader(SqliteCommand command, ExecutionWriter writer, CancellationToken cancellationToken)
     {
         var start = Stopwatch.GetTimestamp();

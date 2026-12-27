@@ -157,6 +157,96 @@ public sealed class ExecutionRunnerTests
         Assert.Equal(ExecutionStatus.Canceled, Assert.IsType<EndEvent>(result.Events[^1]).Status);
     }
 
+    [Theory]
+    [InlineData(ConfirmMode.Never, "all; both;")]
+    [InlineData(ConfirmMode.WithoutWhere, "a; some;")]
+    [InlineData(ConfirmMode.Changes, "a; b;")]
+    public async Task ExecutionStartsWithoutConfirmation(ConfirmMode confirm, string sql)
+    {
+        var engine = new FakeEngine();
+
+        var result = await RequestClient.RunAsync(engine, RequestClient.CreateRequest(sql, confirm: confirm));
+
+        Assert.Equal(0, result.ExitCode);
+        Assert.IsType<StartEvent>(result.Events[0]);
+        Assert.Equal(4, engine.Calls.Count);
+    }
+
+    [Theory]
+    [InlineData(ConfirmMode.WithoutWhere, "a; some; all;", ConfirmReason.WithoutWhere, "ALL")]
+    [InlineData(ConfirmMode.WithoutWhere, "both; all;", ConfirmReason.WithoutWhere, "ALL")]
+    [InlineData(ConfirmMode.Changes, "a; some; some;", ConfirmReason.Changes, "SOME")]
+    [InlineData(ConfirmMode.Changes, "both; some; all;", ConfirmReason.WithoutWhere, "SOME", "ALL")]
+    public async Task ChangesAreConfirmedBeforeConnection(ConfirmMode confirm, string sql, ConfirmReason reason, params string[] statements)
+    {
+        var input = new RequestInput();
+        var engine = new FakeEngine();
+        var calls = -1;
+
+        var result = await RequestClient.RunAsync(
+            engine,
+            RequestClient.CreateRequest(sql, "x", confirm: confirm),
+            input,
+            x =>
+            {
+                if (x.Contains("\"confirm\"", StringComparison.Ordinal))
+                {
+                    calls = engine.Calls.Count;
+                    _ = input.WriteAsync("""{"id":7,"confirm":true}""" + "\n");
+                }
+            });
+
+        Assert.Equal(0, result.ExitCode);
+        Assert.Equal(0, calls);
+        var value = Assert.IsType<ConfirmEvent>(result.Events[0]);
+        Assert.Equal((7, reason, "x", "main"), (value.Id, value.Reason, value.DataSource, value.Database));
+        Assert.Equal(statements, value.Statements);
+        Assert.Single(result.Events.OfType<ConfirmEvent>());
+        Assert.IsType<StartEvent>(result.Events[1]);
+    }
+
+    [Theory]
+    [InlineData("a;", 0, "")]
+    [InlineData("b; a;", 1, "1 statement was not executed.")]
+    public async Task RemainingTransactionIsRolledBack(string sql, int exitCode, string message)
+    {
+        var engine = new FakeEngine
+        {
+            HasTransaction = true,
+            Execute = static (unit, _) => unit.Keyword == "B" ? Task.FromException(new InvalidOperationException("failed")) : Task.CompletedTask
+        };
+
+        var result = await RequestClient.RunAsync(engine, RequestClient.CreateRequest(sql));
+
+        Assert.Equal(["rollback", "close"], engine.Calls[^2..]);
+        Assert.Equal(exitCode, result.ExitCode);
+        Assert.Equal(
+            message.Length == 0 ? ["The transaction was rolled back because it was not committed."] : [message, "The transaction was rolled back because it was not committed."],
+            result.Events.OfType<MessageEvent>().Select(static x => x.Text));
+        Assert.All(result.Events.OfType<MessageEvent>(), static x => Assert.Equal(MessageSeverity.Warning, x.Severity));
+    }
+
+    [Fact]
+    public async Task RemainingTransactionIsRolledBackAfterCancel()
+    {
+        var input = new RequestInput();
+        var engine = new FakeEngine
+        {
+            HasTransaction = true,
+            Execute = (_, token) =>
+            {
+                input.Close();
+                return Task.Delay(Timeout.InfiniteTimeSpan, token);
+            }
+        };
+
+        var result = await RequestClient.RunAsync(engine, RequestClient.CreateRequest("a;"), input);
+
+        Assert.Equal(130, result.ExitCode);
+        Assert.Equal(["execute a;", "rollback", "close"], engine.Calls[1..]);
+        Assert.Equal(["""{"event":"message","severity":"warning","text":"The transaction was rolled back because it was not committed."}"""], result.Body);
+    }
+
     [Fact]
     public async Task ElapsedTimeDoesNotIncludeConnection()
     {

@@ -39,6 +39,10 @@ internal sealed class SqliteEngine : IDatabaseEngine
         return tokens[index].IsWord(sql, "TRIGGER");
     }
 
+    public IReadOnlyList<StatementChange> FindChanges(ExecutionUnit unit) => SqliteChangeFinder.Find(unit) is { } change ? [change] : [];
+
+    public DatabaseTarget GetTarget(string connectionString) => new(new SqliteConnectionStringBuilder(connectionString).DataSource, null);
+
     public async Task<IDatabaseSession> OpenAsync(string connectionString, int commandTimeout, CancellationToken cancellationToken)
     {
         var builder = new SqliteConnectionStringBuilder(connectionString)

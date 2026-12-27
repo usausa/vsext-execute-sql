@@ -15,11 +15,14 @@ internal sealed class ExecutionRunner
 
     private readonly Action<string> changeDirectory;
 
-    public ExecutionRunner(IDatabaseEngine engine, string toolVersion, Action<string> changeDirectory)
+    private readonly Func<ConfirmEvent, CancellationToken, Task<bool>> confirm;
+
+    public ExecutionRunner(IDatabaseEngine engine, string toolVersion, Action<string> changeDirectory, Func<ConfirmEvent, CancellationToken, Task<bool>> confirm)
     {
         this.engine = engine;
         this.toolVersion = toolVersion;
         this.changeDirectory = changeDirectory;
+        this.confirm = confirm;
     }
 
     public async Task<ExecutionOutcome> RunAsync(ExecuteRequest request, IExecutionOutput output, CancellationToken cancellationToken)
@@ -66,6 +69,11 @@ internal sealed class ExecutionRunner
             return ExecutionOutcome.Succeeded;
         }
 
+        if ((CreateConfirm(request, units) is { } value) && !await confirm(value, cancellationToken).ConfigureAwait(false))
+        {
+            return ExecutionOutcome.Canceled;
+        }
+
         changeDirectory(request.BaseDirectory);
         var session = await engine.OpenAsync(request.ConnectionString, request.CommandTimeout, cancellationToken).ConfigureAwait(false);
         await using var sessionScope = session.ConfigureAwait(false);
@@ -88,6 +96,24 @@ internal sealed class ExecutionRunner
             : null;
     }
 
+    private ConfirmEvent? CreateConfirm(ExecuteRequest request, IEnumerable<ExecutionUnit> units)
+    {
+        if (request.Confirm == ConfirmMode.Never)
+        {
+            return null;
+        }
+
+        var changes = units.SelectMany(engine.FindChanges).Where(x => (request.Confirm == ConfirmMode.Changes) || x.IsWithoutWhere).ToList();
+        if (changes.Count == 0)
+        {
+            return null;
+        }
+
+        var target = engine.GetTarget(request.ConnectionString);
+        var reason = changes.Exists(static x => x.IsWithoutWhere) ? ConfirmReason.WithoutWhere : ConfirmReason.Changes;
+        return new ConfirmEvent(request.Id, reason, changes.Select(static x => x.Keyword).Distinct().ToList(), target.DataSource, target.Database);
+    }
+
     private static async Task ExecuteUnitsAsync(IDatabaseSession session, IReadOnlyList<ExecutionUnit> units, bool continueOnError, ExecutionWriter writer, CancellationToken cancellationToken)
     {
         var count = 0;
@@ -102,6 +128,10 @@ internal sealed class ExecutionRunner
         finally
         {
             WriteSkipped(writer, units.Count - count);
+            if (await session.RollbackAsync().ConfigureAwait(false))
+            {
+                writer.Write(new MessageEvent(MessageSeverity.Warning, "The transaction was rolled back because it was not committed."));
+            }
         }
     }
 

@@ -8,5 +8,9 @@ public interface IDatabaseEngine
 
     IReadOnlyList<ExecutionUnit> Split(string sql);
 
+    IReadOnlyList<StatementChange> FindChanges(ExecutionUnit unit);
+
+    DatabaseTarget GetTarget(string connectionString);
+
     Task<IDatabaseSession> OpenAsync(string connectionString, int commandTimeout, CancellationToken cancellationToken);
 }

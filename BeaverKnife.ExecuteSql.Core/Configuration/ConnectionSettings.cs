@@ -10,5 +10,5 @@ public sealed class ConnectionSettings
 
     public required string ConnectionString { get; init; }
 
-    public ConfirmMode Confirm { get; init; } = ConfirmMode.WithoutWhere;
+    public ConfirmMode? Confirm { get; init; }
 }

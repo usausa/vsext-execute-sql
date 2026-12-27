@@ -24,7 +24,7 @@ public sealed class CliApplicationTests
 
         Assert.Equal((0, string.Empty), (result.ExitCode, result.Error));
         Assert.All(
-            ["<file>", "--connection <name>", "--connection-string <value>", "--format <csv|json|ndjson|table|tsv>", "[default: table]", "--max-rows <count>", "[default: 0]", "--continue-on-error"],
+            ["<file>", "--connection <name>", "--connection-string <value>", "--format <csv|json|ndjson|table|tsv>", "[default: table]", "--max-rows <count>", "[default: 0]", "--continue-on-error", "--yes"],
             x => Assert.Contains(x, result.Output, StringComparison.Ordinal));
     }
 

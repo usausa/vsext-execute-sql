@@ -53,6 +53,11 @@ public sealed class CliApplication
         Description = "Execute the remaining statements after an error."
     };
 
+    private readonly Option<bool> yesOption = new("--yes")
+    {
+        Description = "Execute without confirmation, even if the connection has 'confirm' in the configuration file."
+    };
+
     public CliApplication(string description, IDatabaseEngine? engine, CliEnvironment environment)
     {
         this.environment = environment;
@@ -97,7 +102,8 @@ public sealed class CliApplication
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            using var error = OutputWriter.Create(environment.OpenError());
+            var error = OutputWriter.Create(environment.OpenError());
+            await using var errorScope = error.ConfigureAwait(false);
             new MessageWriter(error, string.Empty).Write(new ErrorEvent(null, ex.Message));
             return ExitCodes.Error;
         }
@@ -131,7 +137,8 @@ public sealed class CliApplication
             connectionStringOption,
             formatOption,
             maxRowsOption,
-            continueOnErrorOption
+            continueOnErrorOption,
+            yesOption
         };
         command.Validators.Add(ValidateConnection);
         command.SetAction((parseResult, token) => new RunHandler(engine, environment).RunAsync(CreateRunOptions(parseResult), token));
@@ -181,7 +188,8 @@ public sealed class CliApplication
         Connection = parseResult.GetValue(connectionOption),
         ConnectionString = parseResult.GetValue(connectionStringOption),
         MaxRows = parseResult.GetValue(maxRowsOption),
-        ContinueOnError = parseResult.GetValue(continueOnErrorOption)
+        ContinueOnError = parseResult.GetValue(continueOnErrorOption),
+        IsConfirmed = parseResult.GetValue(yesOption)
     };
 
     private Command CreateRequestCommand(IDatabaseEngine engine)

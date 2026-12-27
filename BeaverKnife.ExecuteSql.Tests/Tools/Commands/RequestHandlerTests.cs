@@ -65,26 +65,65 @@ public sealed class RequestHandlerTests
         Assert.Equal(ExecutionStatus.Canceled, Assert.IsType<EndEvent>(result.Events[^1]).Status);
     }
 
+    [Theory]
+    [InlineData("""{"id":7,"confirm":false}""", 130, "")]
+    [InlineData(null, 130, "")]
+    [InlineData("""{"id":8,"confirm":true}""", 2, "Invalid value for 'id'.")]
+    [InlineData("""{"id":7}""", 2, "Missing key 'confirm'.")]
+    public async Task UnconfirmedRequestIsNotExecuted(string? answer, int exitCode, string error)
+    {
+        var input = new RequestInput();
+        var engine = new FakeEngine();
+
+        var result = await RequestClient.RunAsync(
+            engine,
+            RequestClient.CreateRequest("all;", confirm: ConfirmMode.WithoutWhere),
+            input,
+            x =>
+            {
+                if (!x.Contains("\"confirm\"", StringComparison.Ordinal))
+                {
+                    return;
+                }
+
+                if (answer is null)
+                {
+                    input.Close();
+                }
+                else
+                {
+                    _ = input.WriteAsync(answer + "\n");
+                }
+            });
+
+        Assert.Empty(engine.Calls);
+        Assert.Equal(exitCode, result.ExitCode);
+        Assert.Equal(error.Length == 0 ? [] : [error], result.Events.OfType<ErrorEvent>().Select(static x => x.Text));
+        Assert.Equal(exitCode == 130 ? ExecutionStatus.Canceled : ExecutionStatus.Error, Assert.IsType<EndEvent>(result.Events[^1]).Status);
+    }
+
     [Fact]
     public async Task CancelStopsExecution()
     {
         using var source = new CancellationTokenSource();
         var input = new RequestInput();
         await input.WriteAsync(RequestWriter.WriteRequest(RequestClient.CreateRequest("a; b;")) + "\n");
-        var engine = new FakeEngine
-        {
-            Execute = (_, token) =>
-            {
-                source.CancelAfter(0);
-                return Task.Delay(Timeout.InfiniteTimeSpan, token);
-            }
-        };
+        var engine = CreateEngine(source);
 
         var result = await RequestClient.RunAsync(engine, new CliClient { OpenInput = input.Open, CancellationToken = source.Token });
 
         Assert.Equal(["execute a;", "close"], engine.Calls[1..]);
         Assert.Equal(130, result.ExitCode);
     }
+
+    private static FakeEngine CreateEngine(CancellationTokenSource source) => new()
+    {
+        Execute = (_, token) =>
+        {
+            source.CancelAfter(0);
+            return Task.Delay(Timeout.InfiniteTimeSpan, token);
+        }
+    };
 
     [Theory]
     [InlineData(false)]

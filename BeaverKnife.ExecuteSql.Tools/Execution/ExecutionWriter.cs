@@ -32,7 +32,8 @@ public sealed class ExecutionWriter : IAsyncDisposable
         this.output = output;
         this.maxRows = maxRows;
         this.maxCellLength = maxCellLength == 0 ? Int32.MaxValue : maxCellLength;
-        timer = new Timer(static x => ((ExecutionWriter)x!).OnTimer(), this, FlushInterval, FlushInterval);
+        timer = new Timer(static x => ((ExecutionWriter)x!).OnTimer(), this, Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
+        timer.Change(FlushInterval, Timeout.InfiniteTimeSpan);
     }
 
     public bool HasErrors { get; private set; }
@@ -51,9 +52,7 @@ public sealed class ExecutionWriter : IAsyncDisposable
 
     public async Task WriteResultAsync(DbDataReader reader, IReadOnlyList<ResultColumn> columns, Func<int, int, CellValue> readValue, CancellationToken cancellationToken)
     {
-        var index = resultCount;
-        resultCount++;
-        Write(new ResultSetEvent(index, columns));
+        var index = StartResult(columns);
         var cuts = new List<CutCell>();
         var count = 0L;
         long? total = null;
@@ -90,6 +89,16 @@ public sealed class ExecutionWriter : IAsyncDisposable
         }
     }
 
+    private int StartResult(IReadOnlyList<ResultColumn> columns)
+    {
+        lock (sync)
+        {
+            var index = resultCount++;
+            Write(new ResultSetEvent(index, columns));
+            return index;
+        }
+    }
+
     private void AddRow(string?[] row, List<CutCell> cuts)
     {
         lock (sync)
@@ -121,22 +130,18 @@ public sealed class ExecutionWriter : IAsyncDisposable
 
     private void OnTimer()
     {
-        if (!sync.TryEnter())
+        try
+        {
+            lock (sync)
+            {
+                FlushRows();
+            }
+        }
+        catch (IOException)
         {
             return;
         }
 
-        try
-        {
-            FlushRows();
-        }
-        catch (IOException)
-        {
-            timer.Change(Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
-        }
-        finally
-        {
-            sync.Exit();
-        }
+        timer.Change(FlushInterval, Timeout.InfiniteTimeSpan);
     }
 }

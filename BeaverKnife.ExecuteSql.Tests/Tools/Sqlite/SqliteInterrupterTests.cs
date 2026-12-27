@@ -7,9 +7,11 @@ public sealed class SqliteInterrupterTests
     [Fact]
     public async Task InterruptIsRepeatedUntilStatementStarts()
     {
-        using var connection = new SqliteConnection("Data Source=:memory:");
+        var connection = new SqliteConnection("Data Source=:memory:");
+        await using var connectionScope = connection.ConfigureAwait(true);
         await connection.OpenAsync(TestContext.Current.CancellationToken);
-        using var command = connection.CreateCommand();
+        var command = connection.CreateCommand();
+        await using var commandScope = command.ConfigureAwait(true);
         command.CommandText = "WITH RECURSIVE n(a) AS (SELECT 1 UNION ALL SELECT a + 1 FROM n WHERE a < 20000000) SELECT count(*) FROM n";
         var interrupter = new SqliteInterrupter(connection.Handle!, new CancellationToken(true));
         await using var interrupterScope = interrupter.ConfigureAwait(true);

@@ -43,12 +43,11 @@ public sealed class ConfigurationSchemaTests : IDisposable
     public void DefaultsFollowSettings()
     {
         var settings = new ExecutionSettings { Connections = [] };
-        var connection = new ConnectionSettings { Name = string.Empty, Provider = DatabaseProvider.Sqlite, ConnectionString = string.Empty };
 
         Assert.Equal(settings.MaxRows, GetCount(ConfigurationKeys.MaxRows, "default"));
         Assert.Equal(settings.MaxCellLength, GetCount(ConfigurationKeys.MaxCellLength, "default"));
         Assert.Equal(settings.CommandTimeout, GetCount(ConfigurationKeys.CommandTimeout, "default"));
-        Assert.Equal(ProtocolNames.ConfirmModes.GetName(connection.Confirm), GetConnection().GetProperty("properties").GetProperty(ConfigurationKeys.Confirm).GetProperty("default").GetString());
+        Assert.Equal(ProtocolNames.ConfirmModes.GetName(ConfirmMode.WithoutWhere), GetConnection().GetProperty("properties").GetProperty(ConfigurationKeys.Confirm).GetProperty("default").GetString());
     }
 
     [Theory]

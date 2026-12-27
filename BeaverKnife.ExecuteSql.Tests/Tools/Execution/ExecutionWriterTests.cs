@@ -28,28 +28,28 @@ public sealed class ExecutionWriterTests
     [Fact]
     public async Task RowsAreWrittenWhileNextRowIsAwaited()
     {
-        using var written = new ManualResetEventSlim();
-        using var output = new FakeOutput { RowsWritten = written.Set };
+        var count = 0;
+        using var output = new FakeOutput { RowsWritten = () => Interlocked.Increment(ref count) };
 
-        await WriteAsync(output, 3, row => row < 2 ? "a" : written.Wait(Limit).ToString());
+        await WriteAsync(output, 4, row => SpinWait.SpinUntil(() => Volatile.Read(ref count) >= row, Limit).ToString());
 
-        Assert.Equal(["a", "a", "True"], output.Values);
+        Assert.Equal(["True", "True", "True", "True"], output.Values);
     }
 
     [Fact]
     public async Task FailureOfOutputReachesCaller()
     {
-        using var written = new ManualResetEventSlim();
+        var written = new TaskCompletionSource();
         using var output = new FakeOutput
         {
             RowsWritten = () =>
             {
-                written.Set();
+                written.TrySetResult();
                 throw new IOException();
             }
         };
 
-        await Assert.ThrowsAsync<IOException>(() => WriteAsync(output, 2, row => row < 1 ? "a" : written.Wait(Limit).ToString()));
+        await Assert.ThrowsAsync<IOException>(() => WriteAsync(output, 2, row => row < 1 ? "a" : written.Task.Wait(Limit).ToString()));
     }
 
     [Fact]
@@ -103,11 +103,15 @@ public sealed class ExecutionWriterTests
             table.Rows.Add(i);
         }
 
-        using var reader = table.CreateDataReader();
+        var reader = table.CreateDataReader();
+        await using var readerScope = reader.ConfigureAwait(true);
         var writer = new ExecutionWriter(output, maxRows, 0);
         await using var writerScope = writer.ConfigureAwait(true);
-        await writer.WriteResultAsync(reader, Columns, (_, _) => new CellValue(readRow(reader.GetInt32(0)), readLength?.Invoke(reader.GetInt32(0)) ?? 0), TestContext.Current.CancellationToken).ConfigureAwait(true);
+        await writer.WriteResultAsync(reader, Columns, CreateReadValue(reader, readRow, readLength), TestContext.Current.CancellationToken).ConfigureAwait(true);
     }
+
+    private static Func<int, int, CellValue> CreateReadValue(DataTableReader reader, Func<int, string?> readRow, Func<int, long>? readLength) =>
+        (_, _) => new CellValue(readRow(reader.GetInt32(0)), readLength?.Invoke(reader.GetInt32(0)) ?? 0);
 
     private sealed class FakeOutput : IExecutionOutput
     {

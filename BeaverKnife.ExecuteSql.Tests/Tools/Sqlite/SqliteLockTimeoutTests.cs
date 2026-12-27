@@ -38,7 +38,12 @@ public sealed class SqliteLockTimeoutTests
                 }
             });
 
-        Assert.Equal("""{"event":"error","code":"5","text":"database is locked","line":1,"column":25}""", result.Body.Last());
-        Assert.DoesNotContain(result.Events, static x => x is MessageEvent);
+        Assert.Equal(
+            [
+                """{"event":"error","code":"5","text":"database is locked","line":1,"column":25}""",
+                """{"event":"message","severity":"warning","text":"The transaction was rolled back because it was not committed."}"""
+            ],
+            result.Body.TakeLast(2));
+        Assert.Single(result.Events.OfType<MessageEvent>());
     }
 }

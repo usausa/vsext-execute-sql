@@ -7,9 +7,9 @@ public sealed class SqliteSessionTests
     private const string Numbers = "WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 50000000)";
 
     [Fact]
-    public async Task ValuesAreWrittenAsSqliteText()
+    public Task ValuesAreWrittenAsSqliteText()
     {
-        await AssertBodyAsync(
+        return AssertBodyAsync(
             """
             CREATE TABLE t(a, b);
             INSERT INTO t VALUES (9223372036854775807, 1.0), (1e300, -0.0), (9e999, 0.1), ('', '日本😀'), (x'', x'00FF'), (NULL, char(97, 0, 98));
@@ -22,9 +22,9 @@ public sealed class SqliteSessionTests
     }
 
     [Fact]
-    public async Task ResultsAreNumbered()
+    public Task ResultsAreNumbered()
     {
-        await AssertBodyAsync(
+        return AssertBodyAsync(
             "SELECT 1 AS a; SELECT 2 AS b;",
             """{"event":"resultSet","index":0,"columns":[{"name":"a","type":"INTEGER","kind":"number"}]}""",
             """{"event":"rows","index":0,"rows":[["1"]]}""",
@@ -35,9 +35,9 @@ public sealed class SqliteSessionTests
     }
 
     [Fact]
-    public async Task ColumnsAreDescribed()
+    public Task ColumnsAreDescribed()
     {
-        await AssertBodyAsync(
+        return AssertBodyAsync(
             """
             CREATE TABLE t(id INTEGER PRIMARY KEY, name TEXT NOT NULL, price DECIMAL(10,2), created DATETIME);
             CREATE TABLE u(a INTEGER, b TEXT, PRIMARY KEY(a, b)) WITHOUT ROWID;
@@ -52,9 +52,9 @@ public sealed class SqliteSessionTests
     }
 
     [Fact]
-    public async Task NullableIsNotWrittenWithoutTableDefinition()
+    public Task NullableIsNotWrittenWithoutTableDefinition()
     {
-        await AssertBodyAsync(
+        return AssertBodyAsync(
             "SELECT key FROM json_each('[1]');",
             """{"event":"resultSet","index":0,"columns":[{"name":"key","type":"INTEGER","kind":"number"}]}""",
             """{"event":"rows","index":0,"rows":[["0"]]}""",
@@ -71,18 +71,18 @@ public sealed class SqliteSessionTests
     [InlineData("TEXT", "text")]
     [InlineData("DATETIME", "text")]
     [InlineData("BLOB", "text")]
-    public async Task EmptyResultIsDescribedByDeclaredType(string type, string kind)
+    public Task EmptyResultIsDescribedByDeclaredType(string type, string kind)
     {
-        await AssertBodyAsync(
+        return AssertBodyAsync(
             $"CREATE TABLE t(a {type}); SELECT a FROM t;",
             $$"""{"event":"resultSet","index":0,"columns":[{"name":"a","type":"{{type}}","kind":"{{kind}}","nullable":true}]}""",
             """{"event":"resultSetEnd","index":0,"rows":0,"total":0}""");
     }
 
     [Fact]
-    public async Task ChangedRowsAreCounted()
+    public Task ChangedRowsAreCounted()
     {
-        await AssertBodyAsync(
+        return AssertBodyAsync(
             """
             CREATE TABLE t(a INTEGER);
             CREATE TABLE log(a INTEGER);
@@ -109,10 +109,10 @@ public sealed class SqliteSessionTests
     [Theory]
     [InlineData(1, """{"event":"rows","index":0,"rows":[["1"]]}""")]
     [InlineData(2, null)]
-    public async Task ReturnedRowsAreWrittenBeforeCount(int id, string? rows)
+    public Task ReturnedRowsAreWrittenBeforeCount(int id, string? rows)
     {
         var count = rows is null ? 0 : 1;
-        await AssertBodyAsync(
+        return AssertBodyAsync(
             $"CREATE TABLE t(id INTEGER); INSERT INTO t VALUES (1); UPDATE t SET id = 1 WHERE id = {id} RETURNING id;",
             [
                 """{"event":"affected","rows":1,"statement":"INSERT"}""",
@@ -150,9 +150,9 @@ public sealed class SqliteSessionTests
     }
 
     [Fact]
-    public async Task RowsBeforeErrorAreWritten()
+    public Task RowsBeforeErrorAreWritten()
     {
-        await AssertBodyAsync(
+        return AssertBodyAsync(
             "SELECT abs(column1) AS a FROM (VALUES (1), (-9223372036854775807 - 1), (3)); SELECT 2;",
             """{"event":"resultSet","index":0,"columns":[{"name":"a","type":"INTEGER","kind":"number"}]}""",
             """{"event":"rows","index":0,"rows":[["1"]]}""",
@@ -302,6 +302,46 @@ public sealed class SqliteSessionTests
         Assert.DoesNotContain("secret", Assert.IsType<ErrorEvent>(result.Events[0]).Text, StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData("BEGIN; INSERT INTO t VALUES (1);", 0)]
+    [InlineData("SAVEPOINT a; INSERT INTO t VALUES (1);", 0)]
+    [InlineData("BEGIN; INSERT INTO t VALUES (1); x; COMMIT;", 1)]
+    public async Task UncommittedTransactionIsRolledBack(string sql, int exitCode)
+    {
+        using var directory = new TempDirectory();
+        var connectionString = $"Data Source={directory.Combine("a.db")}";
+        await ExecuteAsync("CREATE TABLE t(a INTEGER);", $"{connectionString};Mode=ReadWriteCreate");
+
+        var result = await ExecuteAsync(sql, connectionString);
+
+        Assert.Equal(exitCode, result.ExitCode);
+        Assert.Equal("""{"event":"message","severity":"warning","text":"The transaction was rolled back because it was not committed."}""", result.Body.Last());
+        Assert.Contains("""{"event":"rows","index":0,"rows":[["0"]]}""", (await ExecuteAsync("SELECT count(*) FROM t;", connectionString)).Body);
+    }
+
+    [Fact]
+    public Task CompletedTransactionIsNotReported()
+    {
+        return AssertBodyAsync("BEGIN; CREATE TABLE t(a); COMMIT; BEGIN; ROLLBACK; SAVEPOINT a; RELEASE a;");
+    }
+
+    [Theory]
+    [InlineData(ConfirmMode.WithoutWhere, "UPDATE t SET a = 1 WHERE a = 2; DELETE FROM t;", """{"event":"confirm","id":7,"reason":"withoutWhere","statements":["DELETE"],"dataSource":"App/日本.db"}""")]
+    [InlineData(ConfirmMode.Changes, "SELECT 1; INSERT INTO t VALUES (1);", """{"event":"confirm","id":7,"reason":"changes","statements":["INSERT"],"dataSource":"App/日本.db"}""")]
+    public async Task ConfirmShowsDataSource(ConfirmMode confirm, string sql, string expected)
+    {
+        var input = new RequestInput();
+
+        var result = await RequestClient.RunAsync(
+            new SqliteEngine(),
+            RequestClient.CreateRequest(sql, "Data Source=App/日本.db", confirm: confirm),
+            input,
+            x => CloseWhen(x, "\"confirm\"", input, 0));
+
+        Assert.Equal(130, result.ExitCode);
+        Assert.Equal([expected], result.Body);
+    }
+
     [Fact]
     public async Task CanceledStatementIsStopped()
     {
@@ -365,6 +405,15 @@ public sealed class SqliteSessionTests
         Assert.Equal(130, result.ExitCode);
         Assert.Equal(affected, result.Events.OfType<AffectedEvent>().SingleOrDefault()?.Rows);
         Assert.Contains($$"""{"event":"rows","index":0,"rows":[["{{affected ?? 0}}"]]}""", (await ExecuteAsync("SELECT sum(a) FROM t;", connectionString)).Body);
+    }
+
+    [Fact]
+    public async Task PasswordIsNotShownInConfirmation()
+    {
+        var result = await RequestClient.RunAsync(new SqliteEngine(), RequestClient.CreateRequest("DELETE FROM t;", "Server=a;Password=secret", confirm: ConfirmMode.Changes));
+
+        Assert.Equal(2, result.ExitCode);
+        Assert.DoesNotContain("secret", Assert.IsType<ErrorEvent>(result.Events[0]).Text, StringComparison.Ordinal);
     }
 
     private static void CloseWhen(string written, string text, RequestInput input, int delay)

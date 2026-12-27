@@ -95,7 +95,7 @@ public sealed class DelimitedOutputTests
 
     private static DelimitedOutput CreateOutput(TextWriter writer, char delimiter) => new(writer, new MessageWriter(TextWriter.Null, string.Empty), delimiter);
 
-    private static void WriteResult(DelimitedOutput output, int index, string[] names, params string?[][] rows)
+    private static void WriteResult(DelimitedOutput output, int index, IEnumerable<string> names, params string?[][] rows)
     {
         output.Write(new ResultSetEvent(index, names.Select(static x => new ResultColumn(x, "TEXT", ColumnKind.Text, null)).ToArray()));
         output.Write(new RowsEvent(index, rows));

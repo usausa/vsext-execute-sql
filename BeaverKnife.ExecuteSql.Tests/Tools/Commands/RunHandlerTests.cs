@@ -115,7 +115,8 @@ public sealed class RunHandlerTests : IDisposable
     {
         WriteConfiguration(First);
         var path = directory.Combine(ConfigurationKeys.FileName);
-        using var stream = new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
+        var stream = new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
+        await using var streamScope = stream.ConfigureAwait(true);
 
         var result = await RunAsync(".", "run", "-");
 
@@ -287,7 +288,7 @@ public sealed class RunHandlerTests : IDisposable
     public async Task CancelIsReported(string format, string error, string output)
     {
         using var source = new CancellationTokenSource();
-        var canceled = new FakeEngine { Opening = _ => source.CancelAsync() };
+        var canceled = CreateCanceledEngine(source);
         var client = new CliClient { Input = "x;"u8.ToArray(), CancellationToken = source.Token };
 
         var result = await client.RunAsync(canceled, "run", "-", "--connection-string", "Data Source=a", "--format", format);
@@ -298,6 +299,8 @@ public sealed class RunHandlerTests : IDisposable
         Assert.Equal(output.Length == 0, result.Output.Length == 0);
         Assert.Equal(["open Data Source=a 0"], canceled.Calls);
     }
+
+    private static FakeEngine CreateCanceledEngine(CancellationTokenSource source) => new() { Opening = _ => source.CancelAsync() };
 
     [Fact]
     public async Task CancelWhileReadingInputWritesNothing()

@@ -23,7 +23,8 @@ internal sealed class RequestHandler
         var input = new InputLineReader(environment.OpenInput());
         var line = await input.ReadLineAsync(cancellationToken).ConfigureAwait(false) ?? string.Empty;
         using var source = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        var execution = Task.Run(() => ExecuteAsync(line, source.Token), CancellationToken.None);
+        var token = source.Token;
+        var execution = Task.Run(() => ExecuteAsync(line, input, token), CancellationToken.None);
         if (await Task.WhenAny(execution, input.Completion).ConfigureAwait(false) != execution)
         {
             await source.CancelAsync().ConfigureAwait(false);
@@ -32,9 +33,14 @@ internal sealed class RequestHandler
         return await execution.ConfigureAwait(false);
     }
 
-    private async Task<int> ExecuteAsync(string line, CancellationToken cancellationToken)
+    private async Task<int> ExecuteAsync(string line, InputLineReader input, CancellationToken cancellationToken)
     {
         using var output = new NdjsonOutput(environment.OpenOutput());
+        return await ExecuteAsync(line, input, output, cancellationToken).ConfigureAwait(false);
+    }
+
+    private async Task<int> ExecuteAsync(string line, InputLineReader input, NdjsonOutput output, CancellationToken cancellationToken)
+    {
         ExecuteRequest request;
         try
         {
@@ -46,7 +52,24 @@ internal sealed class RequestHandler
             return ExitCodes.Error;
         }
 
-        var runner = new ExecutionRunner(engine, CliApplication.ToolVersion, environment.ChangeDirectory);
+        var runner = new ExecutionRunner(engine, CliApplication.ToolVersion, environment.ChangeDirectory, ConfirmAsync);
         return ExitCodes.FromOutcome(await runner.RunAsync(request, output, cancellationToken).ConfigureAwait(false));
+
+        Task<bool> ConfirmAsync(ConfirmEvent value, CancellationToken token)
+        {
+            output.Write(value);
+            return ReadAnswerAsync(value.Id, input, token);
+        }
+    }
+
+    private static async Task<bool> ReadAnswerAsync(int id, InputLineReader input, CancellationToken cancellationToken)
+    {
+        if (await input.ReadLineAsync(cancellationToken).ConfigureAwait(false) is not { } line)
+        {
+            return false;
+        }
+
+        var answer = RequestReader.ReadAnswer(line);
+        return answer.Id == id ? answer.Confirm : throw new JsonException("Invalid value for 'id'.");
     }
 }

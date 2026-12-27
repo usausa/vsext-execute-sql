@@ -21,7 +21,7 @@ internal sealed class DelimitedOutput : IExecutionOutput
         this.writer = writer;
         this.messages = messages;
         this.delimiter = delimiter;
-        specialCharacters = SearchValues.Create([delimiter, Quote, '\r', '\n']);
+        specialCharacters = SearchValues.Create(delimiter, Quote, '\r', '\n');
     }
 
     public void Dispose()

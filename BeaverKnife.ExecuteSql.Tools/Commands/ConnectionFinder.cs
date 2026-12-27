@@ -1,6 +1,7 @@
 namespace BeaverKnife.ExecuteSql.Tools.Commands;
 
 using BeaverKnife.ExecuteSql.Core.Configuration;
+using BeaverKnife.ExecuteSql.Core.Protocol;
 
 internal sealed class ConnectionFinder
 {
@@ -29,8 +30,8 @@ internal sealed class ConnectionFinder
             return null;
         }
 
-        return SelectConnection(settings, name) is { } connection
-            ? CreateTarget(connection.ConnectionString, root, settings.CommandTimeout)
+        return (SelectConnection(settings, name) is { } connection) && (CreateTarget(connection.ConnectionString, root, settings.CommandTimeout) is { } target)
+            ? target with { Name = connection.Name, Confirm = connection.Confirm ?? ConfirmMode.Never }
             : null;
     }
 

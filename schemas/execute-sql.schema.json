@@ -14,7 +14,7 @@
         "properties": {
           "provider": { "enum": [ "sqlite", "sqlserver", "postgres", "mysql" ], "description": "Database of the connection. Required in .execute-sql.json or .execute-sql.json.user." },
           "connectionString": { "type": "string", "description": "ADO.NET connection string. Required in .execute-sql.json or .execute-sql.json.user. ${env:NAME} is replaced with the environment variable. Relative paths start from the directory of the configuration file." },
-          "confirm": { "enum": [ "withoutWhere", "changes", "never" ], "default": "withoutWhere", "description": "When to confirm before execution. withoutWhere does so for UPDATE and DELETE without WHERE, changes for all SQL that can change data." }
+          "confirm": { "enum": [ "withoutWhere", "changes", "never" ], "default": "withoutWhere", "description": "When to confirm before execution. withoutWhere does so for UPDATE and DELETE without WHERE, changes for all SQL that can change data. The command line confirms only when this is written." }
         }
       },
       "default": {},

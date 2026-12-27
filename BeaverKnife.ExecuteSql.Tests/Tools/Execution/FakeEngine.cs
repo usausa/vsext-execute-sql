@@ -12,7 +12,19 @@ internal sealed class FakeEngine : IDatabaseEngine
 
     public Func<ExecutionUnit, CancellationToken, Task> Execute { get; init; } = static (_, _) => Task.CompletedTask;
 
+    public bool HasTransaction { get; init; }
+
     public IReadOnlyList<ExecutionUnit> Split(string sql) => StatementReader.Read(sql, static (_, _) => true);
+
+    public IReadOnlyList<StatementChange> FindChanges(ExecutionUnit unit) => unit.Keyword switch
+    {
+        "ALL" => [new StatementChange("ALL", true)],
+        "SOME" => [new StatementChange("SOME", false)],
+        "BOTH" => [new StatementChange("SOME", false), new StatementChange("ALL", true)],
+        _ => []
+    };
+
+    public DatabaseTarget GetTarget(string connectionString) => new(connectionString, "main");
 
     public async Task<IDatabaseSession> OpenAsync(string connectionString, int commandTimeout, CancellationToken cancellationToken)
     {
@@ -30,6 +42,16 @@ internal sealed class FakeEngine : IDatabaseEngine
         {
             engine.Calls.Add($"execute {unit.Text.Trim()}");
             return engine.Execute(unit, cancellationToken);
+        }
+
+        public Task<bool> RollbackAsync()
+        {
+            if (engine.HasTransaction)
+            {
+                engine.Calls.Add("rollback");
+            }
+
+            return Task.FromResult(engine.HasTransaction);
         }
 
         public ValueTask DisposeAsync()

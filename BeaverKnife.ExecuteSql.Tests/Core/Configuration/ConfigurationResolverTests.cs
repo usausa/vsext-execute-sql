@@ -58,7 +58,7 @@ public sealed class ConfigurationResolverTests
         Assert.Equal(temp.Path, result.Directory);
         Assert.Equal(
             [
-                ("sqlite", DatabaseProvider.Sqlite, "Data Source=app.db", ConfirmMode.WithoutWhere),
+                ("sqlite", DatabaseProvider.Sqlite, "Data Source=app.db", null),
                 ("sqlserver", DatabaseProvider.SqlServer, "Server=a;Password=${env:NAME}", ConfirmMode.Changes),
                 ("postgres", DatabaseProvider.Postgres, "Host=a", ConfirmMode.Never),
                 ("mysql", DatabaseProvider.MySql, string.Empty, ConfirmMode.WithoutWhere)
@@ -126,10 +126,10 @@ public sealed class ConfigurationResolverTests
         Assert.Empty(result.Errors);
         Assert.Equal(
             [
-                ("dev", DatabaseProvider.SqlServer, "Server=dev", ConfirmMode.WithoutWhere),
+                ("dev", DatabaseProvider.SqlServer, "Server=dev", null),
                 ("test", DatabaseProvider.SqlServer, "Server=mine", ConfirmMode.Changes),
-                ("own", DatabaseProvider.Postgres, "Host=own", ConfirmMode.WithoutWhere),
-                ("local", DatabaseProvider.Sqlite, "Data Source=local.db", ConfirmMode.WithoutWhere)
+                ("own", DatabaseProvider.Postgres, "Host=own", null),
+                ("local", DatabaseProvider.Sqlite, "Data Source=local.db", null)
             ],
             result.Settings!.Connections.Select(static x => (x.Name, x.Provider, x.ConnectionString, x.Confirm)));
         Assert.Equal("local", result.Settings.SelectedConnection);

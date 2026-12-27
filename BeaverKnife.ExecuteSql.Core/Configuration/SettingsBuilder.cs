@@ -127,7 +127,7 @@ internal sealed class SettingsBuilder
         return provider;
     }
 
-    private ConfirmMode ReadConfirm(ConfigurationEntry entry)
+    private ConfirmMode? ReadConfirm(ConfigurationEntry entry)
     {
         var confirm = ProtocolNames.ConfirmModes.Find(entry.Value);
         if (confirm is null)
@@ -135,7 +135,7 @@ internal sealed class SettingsBuilder
             AddInvalidValue(entry, FormatNames(ProtocolNames.ConfirmModes.Names));
         }
 
-        return confirm ?? ConfirmMode.WithoutWhere;
+        return confirm;
     }
 
     private string ReadConnectionString(ConfigurationEntry entry)
@@ -206,6 +206,6 @@ internal sealed class SettingsBuilder
 
         public string? ConnectionString { get; set; }
 
-        public ConfirmMode Confirm { get; set; } = ConfirmMode.WithoutWhere;
+        public ConfirmMode? Confirm { get; set; }
     }
 }

@@ -5,12 +5,14 @@ public sealed record CliEnvironment(
     Func<Stream> OpenInput,
     Func<Stream> OpenOutput,
     Func<Stream> OpenError,
-    Action<string> ChangeDirectory)
+    Action<string> ChangeDirectory,
+    bool IsTerminal)
 {
     public static CliEnvironment CreateConsole() => new(
         Directory.GetCurrentDirectory(),
         ConsoleStreams.OpenInput,
         ConsoleStreams.OpenOutput,
         ConsoleStreams.OpenError,
-        Directory.SetCurrentDirectory);
+        Directory.SetCurrentDirectory,
+        !Console.IsInputRedirected && !Console.IsErrorRedirected);
 }
