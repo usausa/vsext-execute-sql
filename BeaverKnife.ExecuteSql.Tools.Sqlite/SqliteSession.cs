@@ -1,8 +1,10 @@
 namespace BeaverKnife.ExecuteSql.Tools.Sqlite;
 
+using System.Buffers;
 using System.Diagnostics;
 using System.Globalization;
 using System.Text;
+using System.Text.Unicode;
 
 using BeaverKnife.ExecuteSql.Core.Protocol;
 using BeaverKnife.ExecuteSql.Core.Syntax;
@@ -50,7 +52,7 @@ internal sealed class SqliteSession : IDatabaseSession
             {
                 if (reader.FieldCount > 0)
                 {
-                    await writer.WriteResultAsync(reader, ReadColumns(reader), x => ReadValue(reader, x), CancellationToken.None).ConfigureAwait(false);
+                    await writer.WriteResultAsync(reader, ReadColumns(reader), (ordinal, maxLength) => ReadValue(reader, ordinal, maxLength), CancellationToken.None).ConfigureAwait(false);
                 }
             }
             while (await reader.NextResultAsync(CancellationToken.None).ConfigureAwait(false));
@@ -148,12 +150,41 @@ internal sealed class SqliteSession : IDatabaseSession
         return isNotNull == 0;
     }
 
-    private static string? ReadValue(SqliteDataReader reader, int ordinal) => raw.sqlite3_column_type(reader.Handle, ordinal) switch
+    private static CellValue ReadValue(SqliteDataReader reader, int ordinal, int maxLength) => raw.sqlite3_column_type(reader.Handle, ordinal) switch
     {
-        raw.SQLITE_NULL => null,
-        raw.SQLITE_BLOB => $"0x{Convert.ToHexString(raw.sqlite3_column_blob(reader.Handle, ordinal))}",
-        _ => reader.GetString(ordinal)
+        raw.SQLITE_NULL => default,
+        raw.SQLITE_BLOB => ReadBlob(raw.sqlite3_column_blob(reader.Handle, ordinal), maxLength),
+        _ => ReadText(reader, ordinal, maxLength)
     };
+
+    private static CellValue ReadBlob(ReadOnlySpan<byte> value, int maxLength)
+    {
+        var part = value[..Math.Min(value.Length, maxLength / 2)];
+        var text = String.Create(2 + (2 * part.Length), part, static (buffer, source) =>
+        {
+            "0x".CopyTo(buffer);
+            Convert.TryToHexString(source, buffer[2..], out _);
+        });
+        return new CellValue(text.Length > maxLength ? text[..maxLength] : text, 2 + (2L * value.Length));
+    }
+
+    private static CellValue ReadText(SqliteDataReader reader, int ordinal, int maxLength)
+    {
+        var size = raw.sqlite3_column_bytes(reader.Handle, ordinal);
+        var value = raw.sqlite3_column_blob(reader.Handle, ordinal);
+        if (size <= maxLength)
+        {
+            var text = Encoding.UTF8.GetString(value);
+            return new CellValue(text, text.Length);
+        }
+
+        var length = Encoding.UTF8.GetCharCount(value);
+        var buffer = ArrayPool<char>.Shared.Rent(Math.Min(length, maxLength));
+        Utf8.ToUtf16(value, buffer.AsSpan(0, Math.Min(length, maxLength)), out _, out var written);
+        var part = new string(buffer, 0, written);
+        ArrayPool<char>.Shared.Return(buffer);
+        return new CellValue(part, length);
+    }
 
     private ErrorEvent CreateError(ExecutionUnit unit, SqliteException exception)
     {

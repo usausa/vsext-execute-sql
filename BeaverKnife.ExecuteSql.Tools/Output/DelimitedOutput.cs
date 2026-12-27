@@ -43,8 +43,6 @@ internal sealed class DelimitedOutput : IExecutionOutput
                 }
 
                 break;
-            case ResultSetEndEvent:
-                break;
             default:
                 messages.Write(value);
                 break;

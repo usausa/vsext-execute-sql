@@ -4,6 +4,7 @@ using System.CommandLine;
 using System.CommandLine.Invocation;
 using System.CommandLine.Parsing;
 using System.Data.Common;
+using System.Globalization;
 using System.Reflection;
 
 using BeaverKnife.ExecuteSql.Core.Protocol;
@@ -37,6 +38,14 @@ public sealed class CliApplication
     {
         Description = "Output format.",
         DefaultValueFactory = static _ => OutputFormats.Table
+    };
+
+    private readonly Option<int> maxRowsOption = new("--max-rows")
+    {
+        Description = "Maximum number of rows to output for each result. 0 means no limit.",
+        HelpName = "count",
+        CustomParser = ParseMaxRows,
+        DefaultValueFactory = static _ => 0
     };
 
     private readonly Option<bool> continueOnErrorOption = new("--continue-on-error")
@@ -121,6 +130,7 @@ public sealed class CliApplication
             connectionOption,
             connectionStringOption,
             formatOption,
+            maxRowsOption,
             continueOnErrorOption
         };
         command.Validators.Add(ValidateConnection);
@@ -148,6 +158,16 @@ public sealed class CliApplication
         }
     }
 
+    private static int ParseMaxRows(ArgumentResult result)
+    {
+        if (!Int32.TryParse(result.Tokens[0].Value, NumberStyles.None, CultureInfo.InvariantCulture, out var value))
+        {
+            result.AddError($"Invalid value for '--max-rows'. Use an integer from 0 to {Int32.MaxValue}.");
+        }
+
+        return value;
+    }
+
     private void ValidateConnection(CommandResult result)
     {
         if ((result.GetResult(connectionOption) is not null) && (result.GetResult(connectionStringOption) is not null))
@@ -160,6 +180,7 @@ public sealed class CliApplication
     {
         Connection = parseResult.GetValue(connectionOption),
         ConnectionString = parseResult.GetValue(connectionStringOption),
+        MaxRows = parseResult.GetValue(maxRowsOption),
         ContinueOnError = parseResult.GetValue(continueOnErrorOption)
     };
 

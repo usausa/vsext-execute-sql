@@ -5,14 +5,14 @@ using BeaverKnife.ExecuteSql.Tools.Execution;
 
 internal static class RequestClient
 {
-    public static ExecuteRequest CreateRequest(string sql, string connectionString = "Data Source=:memory:", string baseDirectory = "", PlanMode plan = PlanMode.None, bool continueOnError = false, int commandTimeout = 1) => new()
+    public static ExecuteRequest CreateRequest(string sql, string connectionString = "Data Source=:memory:", string baseDirectory = "", PlanMode plan = PlanMode.None, bool continueOnError = false, int commandTimeout = 1, int maxRows = 0, int maxCellLength = 0) => new()
     {
         Id = 7,
         ConnectionString = connectionString,
         BaseDirectory = baseDirectory,
         Sql = sql,
-        MaxRows = 0,
-        MaxCellLength = 0,
+        MaxRows = maxRows,
+        MaxCellLength = maxCellLength,
         CommandTimeout = commandTimeout,
         Plan = plan,
         Confirm = ConfirmMode.Never,

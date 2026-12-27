@@ -223,6 +223,28 @@ public sealed class RunHandlerTests : IDisposable
     }
 
     [Theory]
+    [InlineData("table", " a \n---\n 1\n 2\n(first 2 rows)\n\n b \n---\n 4\n(1 row)\n\n", "")]
+    [InlineData("csv", "a\n1\n2\n\nb\n4\n", "(first 2 rows)\n")]
+    [InlineData("tsv", "a\n1\n2\n\nb\n4\n", "(first 2 rows)\n")]
+    public async Task RowsAreLimited(string format, string output, string error)
+    {
+        var result = await RunSqliteAsync("SELECT column1 AS a FROM (VALUES (1), (2), (3)); SELECT 4 AS b;", "--format", format, "--max-rows", "2");
+
+        Assert.Equal(new CliResult(0, output, error), result with { Output = result.Output.ReplaceLineEndings("\n"), Error = result.Error.ReplaceLineEndings("\n") });
+    }
+
+    [Fact]
+    public async Task LimitsOfConfigurationAreNotUsed()
+    {
+        directory.Write(ConfigurationKeys.FileName, """{ "connections": { "a": { "provider": "sqlite", "connectionString": "Data Source=:memory:" } }, "maxRows": 1, "maxCellLength": 1 }""");
+        var client = new CliClient { CurrentDirectory = directory.Path, Input = "SELECT column1 AS a FROM (VALUES ('bc'), ('de'));"u8.ToArray() };
+
+        var result = await client.RunAsync(new SqliteEngine(), "run", "-", "--format", "csv");
+
+        Assert.Equal(new CliResult(0, String.Join(Environment.NewLine, "a", "bc", "de", string.Empty), string.Empty), result);
+    }
+
+    [Theory]
     [InlineData(false, "<stdin>(2,1): error 1: near \"x\": syntax error\nwarning: 1 statement was not executed.\n", "")]
     [InlineData(true, "<stdin>(2,1): error 1: near \"x\": syntax error\n", "a\n1\n")]
     public async Task SqlErrorIsReported(bool continueOnError, string error, string output)

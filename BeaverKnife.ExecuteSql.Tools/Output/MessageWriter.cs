@@ -18,6 +18,9 @@ internal sealed class MessageWriter
     {
         switch (value)
         {
+            case ResultSetEndEvent resultSetEnd when resultSetEnd.Total != resultSetEnd.Rows:
+                writer.WriteLine(RowCountText.Format(resultSetEnd));
+                break;
             case AffectedEvent affected:
                 writer.WriteLine(affected.Rows == 1 ? "(1 row affected)" : $"({affected.Rows} rows affected)");
                 break;

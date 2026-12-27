@@ -15,15 +15,23 @@ public sealed class ExecutionWriter : IAsyncDisposable
 
     private readonly IExecutionOutput output;
 
+    private readonly int maxRows;
+
+    private readonly int maxCellLength;
+
     private readonly Timer timer;
 
     private List<string?[]> pendingRows = new(MaxPendingRows);
 
+    private List<CutCell> pendingCuts = [];
+
     private int resultCount;
 
-    internal ExecutionWriter(IExecutionOutput output)
+    internal ExecutionWriter(IExecutionOutput output, int maxRows, int maxCellLength)
     {
         this.output = output;
+        this.maxRows = maxRows;
+        this.maxCellLength = maxCellLength == 0 ? Int32.MaxValue : maxCellLength;
         timer = new Timer(static x => ((ExecutionWriter)x!).OnTimer(), this, FlushInterval, FlushInterval);
     }
 
@@ -41,24 +49,36 @@ public sealed class ExecutionWriter : IAsyncDisposable
         }
     }
 
-    public async Task WriteResultAsync(DbDataReader reader, IReadOnlyList<ResultColumn> columns, Func<int, string?> readValue, CancellationToken cancellationToken)
+    public async Task WriteResultAsync(DbDataReader reader, IReadOnlyList<ResultColumn> columns, Func<int, int, CellValue> readValue, CancellationToken cancellationToken)
     {
         var index = resultCount;
         resultCount++;
         Write(new ResultSetEvent(index, columns));
+        var cuts = new List<CutCell>();
         var count = 0L;
         long? total = null;
         try
         {
             while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
             {
+                if ((maxRows > 0) && (count == maxRows))
+                {
+                    return;
+                }
+
                 var row = new string?[columns.Count];
                 for (var i = 0; i < row.Length; i++)
                 {
-                    row[i] = readValue(i);
+                    var value = readValue(i, maxCellLength);
+                    row[i] = value.Text;
+                    if (value.IsCut)
+                    {
+                        cuts.Add(new CutCell(0, i, value.Length));
+                    }
                 }
 
-                AddRow(row);
+                AddRow(row, cuts);
+                cuts.Clear();
                 count++;
             }
 
@@ -70,10 +90,15 @@ public sealed class ExecutionWriter : IAsyncDisposable
         }
     }
 
-    private void AddRow(string?[] row)
+    private void AddRow(string?[] row, List<CutCell> cuts)
     {
         lock (sync)
         {
+            foreach (var cut in cuts)
+            {
+                pendingCuts.Add(cut with { Row = pendingRows.Count });
+            }
+
             pendingRows.Add(row);
             if (pendingRows.Count == MaxPendingRows)
             {
@@ -89,8 +114,9 @@ public sealed class ExecutionWriter : IAsyncDisposable
             return;
         }
 
-        output.Write(new RowsEvent(resultCount - 1, pendingRows));
+        output.Write(new RowsEvent(resultCount - 1, pendingRows) { Cut = pendingCuts });
         pendingRows = new List<string?[]>(MaxPendingRows);
+        pendingCuts = [];
     }
 
     private void OnTimer()

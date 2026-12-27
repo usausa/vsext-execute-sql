@@ -24,7 +24,7 @@ public sealed class CliApplicationTests
 
         Assert.Equal((0, string.Empty), (result.ExitCode, result.Error));
         Assert.All(
-            ["<file>", "--connection <name>", "--connection-string <value>", "--format <csv|json|ndjson|table|tsv>", "[default: table]", "--continue-on-error"],
+            ["<file>", "--connection <name>", "--connection-string <value>", "--format <csv|json|ndjson|table|tsv>", "[default: table]", "--max-rows <count>", "[default: 0]", "--continue-on-error"],
             x => Assert.Contains(x, result.Output, StringComparison.Ordinal));
     }
 
@@ -45,6 +45,11 @@ public sealed class CliApplicationTests
     [InlineData("Required argument missing for option: '--connection'.", "run", "a.sql", "--connection")]
     [InlineData("'--connection' cannot be used with '--connection-string'.", "run", "a.sql", "--connection", "a", "--connection-string", "b=c")]
     [InlineData("Invalid value for '--connection-string'. Format of the initialization string does not conform to specification starting at index 0.", "run", "a.sql", "--connection-string", "secret")]
+    [InlineData("Required argument missing for option: '--max-rows'.", "run", "a.sql", "--max-rows")]
+    [InlineData("Invalid value for '--max-rows'. Use an integer from 0 to 2147483647.", "run", "a.sql", "--max-rows", "a")]
+    [InlineData("Invalid value for '--max-rows'. Use an integer from 0 to 2147483647.", "run", "a.sql", "--max-rows", "-1")]
+    [InlineData("Invalid value for '--max-rows'. Use an integer from 0 to 2147483647.", "run", "a.sql", "--max-rows", "1,000")]
+    [InlineData("Invalid value for '--max-rows'. Use an integer from 0 to 2147483647.", "run", "a.sql", "--max-rows", "2147483648")]
     [InlineData("Unrecognized command or argument 'a'.", "request", "a")]
     public async Task InvalidArgumentsAreReported(string message, params string[] args)
     {

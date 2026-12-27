@@ -70,7 +70,7 @@ internal sealed class RunHandler
             ConnectionString = target.ConnectionString,
             BaseDirectory = target.BaseDirectory,
             Sql = sql,
-            MaxRows = 0,
+            MaxRows = options.MaxRows,
             MaxCellLength = 0,
             CommandTimeout = target.CommandTimeout,
             Plan = PlanMode.None,

@@ -162,6 +162,90 @@ public sealed class SqliteSessionTests
     }
 
     [Fact]
+    public async Task EachResultIsLimited()
+    {
+        var result = await ExecuteAsync("SELECT column1 AS a FROM (VALUES (1), (2), (3)); SELECT column1 AS a FROM (VALUES (4), (5));", maxRows: 2);
+
+        Assert.Equal(0, result.ExitCode);
+        Assert.Equal(
+            [
+                """{"event":"resultSet","index":0,"columns":[{"name":"a","type":"INTEGER","kind":"number"}]}""",
+                """{"event":"rows","index":0,"rows":[["1"],["2"]]}""",
+                """{"event":"resultSetEnd","index":0,"rows":2}""",
+                """{"event":"resultSet","index":1,"columns":[{"name":"a","type":"INTEGER","kind":"number"}]}""",
+                """{"event":"rows","index":1,"rows":[["4"],["5"]]}""",
+                """{"event":"resultSetEnd","index":1,"rows":2,"total":2}"""
+            ],
+            result.Body);
+    }
+
+    [Fact]
+    public async Task UpdateIsCompletedWhenReturnedRowsAreLimited()
+    {
+        using var directory = new TempDirectory();
+        var connectionString = $"Data Source={directory.Combine("a.db")}";
+        await ExecuteAsync($"CREATE TABLE t(a INTEGER); {Numbers} INSERT INTO t SELECT 0 FROM n LIMIT 1000;", $"{connectionString};Mode=ReadWriteCreate");
+
+        var result = await ExecuteAsync("UPDATE t SET a = 1 RETURNING a;", connectionString, maxRows: 1);
+
+        Assert.Equal(0, result.ExitCode);
+        Assert.Equal(
+            [
+                """{"event":"resultSet","index":0,"columns":[{"name":"a","type":"INTEGER","kind":"number","nullable":true}]}""",
+                """{"event":"rows","index":0,"rows":[["1"]]}""",
+                """{"event":"resultSetEnd","index":0,"rows":1}""",
+                """{"event":"affected","rows":1000,"statement":"UPDATE"}"""
+            ],
+            result.Body);
+        Assert.Contains("""{"event":"rows","index":0,"rows":[["1000"]]}""", (await ExecuteAsync("SELECT sum(a) FROM t;", connectionString)).Body);
+    }
+
+    [Theory]
+    [InlineData("'abcde'", 0, "abcde", null)]
+    [InlineData("'abcde'", 5, "abcde", null)]
+    [InlineData("'abcde'", 4, "abcd", 5L)]
+    [InlineData("'日本語'", 3, "日本語", null)]
+    [InlineData("'日本語'", 2, "日本", 3L)]
+    [InlineData("'a😀b'", 4, "a😀b", null)]
+    [InlineData("'a😀b'", 3, "a😀", 4L)]
+    [InlineData("'a😀b'", 2, "a", 4L)]
+    [InlineData("'😀'", 1, "", 2L)]
+    [InlineData("''", 1, "", null)]
+    [InlineData("NULL", 1, null, null)]
+    [InlineData("char(97, 0, 98)", 2, "a\0", 3L)]
+    [InlineData("CAST(x'61FF62' AS TEXT)", 2, "a\uFFFD", 3L)]
+    [InlineData("1234567890", 10, "1234567890", null)]
+    [InlineData("1234567890", 4, "1234", 10L)]
+    [InlineData("1.5", 2, "1.", 3L)]
+    [InlineData("x'00FF'", 6, "0x00FF", null)]
+    [InlineData("x'00FF'", 5, "0x00F", 6L)]
+    [InlineData("x'00FF'", 4, "0x00", 6L)]
+    [InlineData("x'00FF'", 1, "0", 6L)]
+    [InlineData("x''", 1, "0", 2L)]
+    [InlineData("zeroblob(100000)", 3, "0x0", 200002L)]
+    public async Task LongValueIsCut(string value, int maxCellLength, string? expected, long? length)
+    {
+        var result = await ExecuteAsync($"SELECT 'a', {value};", maxCellLength: maxCellLength);
+
+        var rows = Assert.Single(result.Events.OfType<RowsEvent>());
+        Assert.Equal(["a", expected], Assert.Single(rows.Rows));
+        Assert.Equal(length is null ? [] : [new CutCell(0, 1, length.Value)], rows.Cut);
+    }
+
+    [Theory]
+    [InlineData("UTF-16le")]
+    [InlineData("UTF-16be")]
+    public async Task ValuesOfUtf16DatabaseAreRead(string encoding)
+    {
+        var result = await ExecuteAsync($"PRAGMA encoding = '{encoding}'; CREATE TABLE t(a, b, c); INSERT INTO t VALUES ('日本', 'abcdef', 12); SELECT * FROM t; PRAGMA encoding;", maxCellLength: 5);
+
+        var rows = result.Events.OfType<RowsEvent>().ToList();
+        Assert.Equal(["日本", "abcde", "12"], Assert.Single(rows[0].Rows));
+        Assert.Equal([new CutCell(0, 1, 6)], rows[0].Cut);
+        Assert.Equal(encoding[..5], Assert.Single(rows[1].Rows)[0]);
+    }
+
+    [Fact]
     public async Task VersionOfServerIsWritten()
     {
         var result = await ExecuteAsync("SELECT 1");
@@ -296,6 +380,6 @@ public sealed class SqliteSessionTests
         Assert.Equal(body, (await ExecuteAsync(sql).ConfigureAwait(true)).Body);
     }
 
-    private static Task<RequestResult> ExecuteAsync(string sql, string connectionString = "Data Source=:memory:") =>
-        RequestClient.RunAsync(new SqliteEngine(), RequestClient.CreateRequest(sql, connectionString));
+    private static Task<RequestResult> ExecuteAsync(string sql, string connectionString = "Data Source=:memory:", int maxRows = 0, int maxCellLength = 0) =>
+        RequestClient.RunAsync(new SqliteEngine(), RequestClient.CreateRequest(sql, connectionString, maxRows: maxRows, maxCellLength: maxCellLength));
 }

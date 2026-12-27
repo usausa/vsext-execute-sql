@@ -8,6 +8,9 @@ public sealed class MessageWriterTests
 {
     public static TheoryData<ExecutionEvent, string> Events => new()
     {
+        { new ResultSetEndEvent(0, 1, null), "(first 1 row)" },
+        { new ResultSetEndEvent(0, 2, null), "(first 2 rows)" },
+        { new ResultSetEndEvent(0, 1, 2), "(first 1 of 2 rows)" },
         { new AffectedEvent(0, "UPDATE"), "(0 rows affected)" },
         { new AffectedEvent(1, "UPDATE"), "(1 row affected)" },
         { new AffectedEvent(3000000000, "UPDATE"), "(3000000000 rows affected)" },
@@ -39,6 +42,7 @@ public sealed class MessageWriterTests
         var messages = new MessageWriter(writer, string.Empty);
 
         messages.Write(new StartEvent(1, 1, "1.0.0", "SQLite"));
+        messages.Write(new ResultSetEndEvent(0, 2, 2));
         messages.Write(new EndEvent(ExecutionStatus.Ok, 1));
         messages.Write(new EndEvent(ExecutionStatus.Error, 1));
 

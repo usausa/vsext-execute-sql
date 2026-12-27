@@ -137,17 +137,18 @@ public sealed class TableOutputTests
     }
 
     [Theory]
-    [InlineData(0, "(first 0 rows)")]
-    [InlineData(1, "(first 1 row)")]
-    [InlineData(2, "(first 2 rows)")]
-    public void UnfinishedResultIsMarked(int count, string expected)
+    [InlineData(0, null, "(first 0 rows)")]
+    [InlineData(1, null, "(first 1 row)")]
+    [InlineData(2, null, "(first 2 rows)")]
+    [InlineData(2, 3000000000L, "(first 2 of 3000000000 rows)")]
+    public void UnfinishedResultIsMarked(int count, long? total, string expected)
     {
         using var writer = new StringWriter();
         using var output = new TableOutput(writer, new MessageWriter(TextWriter.Null, string.Empty));
 
         output.Write(new ResultSetEvent(0, [CreateText("a")]));
         output.Write(new RowsEvent(0, Enumerable.Repeat<string?[]>(["b"], count).ToList()));
-        output.Write(new ResultSetEndEvent(0, count, null));
+        output.Write(new ResultSetEndEvent(0, count, total));
 
         Assert.Equal([expected, string.Empty, string.Empty], GetLines(writer)[^3..]);
     }

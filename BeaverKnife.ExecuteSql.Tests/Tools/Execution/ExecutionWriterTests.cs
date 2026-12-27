@@ -63,7 +63,38 @@ public sealed class ExecutionWriterTests
         Assert.Equal(new ResultSetEndEvent(0, 2, null), output.Events.Last());
     }
 
-    private static async Task WriteAsync(FakeOutput output, int count, Func<int, string?> readRow)
+    [Theory]
+    [InlineData(3, 0, 3, 3L)]
+    [InlineData(3, 1, 1, null)]
+    [InlineData(3, 2, 2, null)]
+    [InlineData(3, 3, 3, 3L)]
+    [InlineData(3, 4, 3, 3L)]
+    [InlineData(0, 1, 0, 0L)]
+    [InlineData(250, 100, 100, null)]
+    [InlineData(250, 150, 150, null)]
+    public async Task RowsAreLimited(int count, int maxRows, int rows, long? total)
+    {
+        using var output = new FakeOutput();
+
+        await WriteAsync(output, count, row => row < rows ? row.ToString(CultureInfo.InvariantCulture) : throw new InvalidOperationException(), maxRows);
+
+        Assert.Equal(Enumerable.Range(0, rows).Select(static x => x.ToString(CultureInfo.InvariantCulture)), output.Values);
+        Assert.Equal(new ResultSetEndEvent(0, rows, total), output.Events.Last());
+    }
+
+    [Fact]
+    public async Task CutValuesHavePositionInGroup()
+    {
+        using var output = new FakeOutput();
+
+        await WriteAsync(output, 250, static row => row.ToString(CultureInfo.InvariantCulture), readLength: static row => row is 0 or 99 or 100 or 249 ? 1000 + row : 0);
+
+        Assert.Equal(
+            [("0", 1000L), ("99", 1099L), ("100", 1100L), ("249", 1249L)],
+            output.Events.OfType<RowsEvent>().SelectMany(static x => x.Cut.Select(y => (x.Rows[y.Row][y.Column], y.Length))));
+    }
+
+    private static async Task WriteAsync(FakeOutput output, int count, Func<int, string?> readRow, int maxRows = 0, Func<int, long>? readLength = null)
     {
         using var table = new DataTable();
         table.Columns.Add("a", typeof(int));
@@ -73,9 +104,9 @@ public sealed class ExecutionWriterTests
         }
 
         using var reader = table.CreateDataReader();
-        var writer = new ExecutionWriter(output);
+        var writer = new ExecutionWriter(output, maxRows, 0);
         await using var writerScope = writer.ConfigureAwait(true);
-        await writer.WriteResultAsync(reader, Columns, _ => readRow(reader.GetInt32(0)), TestContext.Current.CancellationToken).ConfigureAwait(true);
+        await writer.WriteResultAsync(reader, Columns, (_, _) => new CellValue(readRow(reader.GetInt32(0)), readLength?.Invoke(reader.GetInt32(0)) ?? 0), TestContext.Current.CancellationToken).ConfigureAwait(true);
     }
 
     private sealed class FakeOutput : IExecutionOutput

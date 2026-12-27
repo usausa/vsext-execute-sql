@@ -25,7 +25,7 @@ internal sealed class ExecutionRunner
     public async Task<ExecutionOutcome> RunAsync(ExecuteRequest request, IExecutionOutput output, CancellationToken cancellationToken)
     {
         var watch = Stopwatch.StartNew();
-        var writer = new ExecutionWriter(output);
+        var writer = new ExecutionWriter(output, request.MaxRows, request.MaxCellLength);
         await using var writerScope = writer.ConfigureAwait(false);
         ExecutionOutcome outcome;
         try

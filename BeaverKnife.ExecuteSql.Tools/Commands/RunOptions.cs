@@ -6,5 +6,7 @@ internal sealed record RunOptions(string File, string Format)
 
     public string? ConnectionString { get; init; }
 
+    public int MaxRows { get; init; }
+
     public bool ContinueOnError { get; init; }
 }
