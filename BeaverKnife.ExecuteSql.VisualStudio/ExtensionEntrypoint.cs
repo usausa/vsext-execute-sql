@@ -1,5 +1,9 @@
 namespace BeaverKnife.ExecuteSql.VisualStudio;
 
+using BeaverKnife.ExecuteSql.VisualStudio.Documents;
+using BeaverKnife.ExecuteSql.VisualStudio.Execution;
+
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.VisualStudio.Extensibility;
 
 [VisualStudioContribution]
@@ -20,6 +24,13 @@ public sealed class ExtensionEntrypoint : Extension
             InstallationTargetVersion = "[18.12,)",
             InstallationTargetArchitecture = VisualStudioArchitecture.Amd64 | VisualStudioArchitecture.Arm64,
             Preview = false
-        }
+        },
+        LoadedWhen = DocumentConstraints.ActiveSql
     };
+
+    protected override void InitializeServices(IServiceCollection serviceCollection)
+    {
+        base.InitializeServices(serviceCollection);
+        serviceCollection.AddSingleton<SqlExecutor>();
+    }
 }
