@@ -10,5 +10,6 @@ public enum SqlCharKinds
     Name = 8,
     NamePart = 16,
     Digit = 32,
-    StringPrefix = 64
+    Prefix = 64,
+    CommentMark = 128
 }

@@ -6,7 +6,7 @@ public sealed class SqlSyntax
 {
     private const string BasicSpaces = "\t\n\v\f\r \uFEFF";
 
-    private const string PostgresSpaces = "\t\n\v\f\r ";
+    private const string PlainSpaces = "\t\n\v\f\r ";
 
     private const string SqlServerSpaces =
         "\u0001\u0002\u0003\u0004\u0005\u0006\u0007\b\t\n\v\f\r\u000E\u000F\u0010\u0011\u0012\u0013\u0014\u0015\u0016\u0017\u0018\u0019\u001A\u001B\u001C\u001D\u001E\u001F " +
@@ -28,10 +28,19 @@ public sealed class SqlSyntax
         HasNestedComments = true
     };
 
-    public static SqlSyntax Postgres { get; } = new(PostgresSpaces, string.Empty, "\"", string.Empty, "eE$")
+    public static SqlSyntax Postgres { get; } = new(PlainSpaces, string.Empty, "\"", string.Empty, "eE$")
     {
         LineCommentEnds = "\r\n",
         HasNestedComments = true
+    };
+
+    public static SqlSyntax MySql { get; } = new(PlainSpaces, string.Empty, "`", "@", "'\"$0123456789", "-/#*")
+    {
+        LineCommentEnds = "\n",
+        HasSpacedLineComments = true,
+        HasExecutableComments = true,
+        HasDigitNames = true,
+        HasEscapedStrings = true
     };
 
     private readonly SqlCharKinds[] asciiKinds = new SqlCharKinds[AsciiCount];
@@ -40,7 +49,7 @@ public sealed class SqlSyntax
 
     private readonly SearchValues<char> currencies;
 
-    private SqlSyntax(string spaces, string currencies, string nameQuotes, string variablePrefixes, string stringPrefixes)
+    private SqlSyntax(string spaces, string currencies, string nameQuotes, string variablePrefixes, string prefixes, string commentMarks = "-/")
     {
         this.spaces = SearchValues.Create(spaces);
         this.currencies = SearchValues.Create(currencies);
@@ -50,16 +59,25 @@ public sealed class SqlSyntax
                 (spaces.Contains(c, StringComparison.Ordinal) ? SqlCharKinds.Space : 0) |
                 (nameQuotes.Contains(c, StringComparison.Ordinal) ? SqlCharKinds.NameQuote : 0) |
                 (variablePrefixes.Contains(c, StringComparison.Ordinal) ? SqlCharKinds.VariablePrefix : 0) |
-                (stringPrefixes.Contains(c, StringComparison.Ordinal) ? SqlCharKinds.StringPrefix : 0) |
-                ((Char.IsAsciiLetter(c) || (c == '_')) && !stringPrefixes.Contains(c, StringComparison.Ordinal) ? SqlCharKinds.Name : 0) |
+                (prefixes.Contains(c, StringComparison.Ordinal) ? SqlCharKinds.Prefix : 0) |
+                (commentMarks.Contains(c, StringComparison.Ordinal) ? SqlCharKinds.CommentMark : 0) |
+                ((Char.IsAsciiLetter(c) || (c == '_')) && !prefixes.Contains(c, StringComparison.Ordinal) ? SqlCharKinds.Name : 0) |
                 (Char.IsAsciiLetterOrDigit(c) || (c is '_' or '$') ? SqlCharKinds.NamePart : 0) |
-                (Char.IsAsciiDigit(c) ? SqlCharKinds.Digit : 0);
+                (Char.IsAsciiDigit(c) && !prefixes.Contains(c, StringComparison.Ordinal) ? SqlCharKinds.Digit : 0);
         }
     }
 
     public required string LineCommentEnds { get; init; }
 
     public bool HasNestedComments { get; init; }
+
+    public bool HasSpacedLineComments { get; init; }
+
+    public bool HasExecutableComments { get; init; }
+
+    public bool HasDigitNames { get; init; }
+
+    public bool HasEscapedStrings { get; init; }
 
     public SqlCharKinds GetKinds(char c)
     {

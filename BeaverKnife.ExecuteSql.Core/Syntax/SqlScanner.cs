@@ -8,10 +8,19 @@ public static class SqlScanner
 
     private const string CommentEnd = "*/";
 
-    public static IEnumerable<SqlToken> Scan(string source, SqlSyntax syntax)
+    private const string ExecutableCommentStart = "/*!";
+
+    private const int VersionMinLength = 5;
+
+    private const int VersionMaxLength = 6;
+
+    public static IEnumerable<SqlToken> Scan(string source, SqlSyntax syntax) => Scan(source, 0, syntax);
+
+    public static IEnumerable<SqlToken> Scan(string source, int start, SqlSyntax syntax)
     {
-        var index = 0;
-        var isLineStart = true;
+        var index = start;
+        var isLineStart = (start == 0) || (source[start - 1] is '\r' or '\n');
+        var isExecutable = false;
         while (index < source.Length)
         {
             var c = source[index];
@@ -23,14 +32,23 @@ public static class SqlScanner
                 continue;
             }
 
-            var end = c is '-' or '/' ? SkipComment(source, index, syntax) : index;
-            if (end == index)
+            var end = index;
+            if ((kinds & SqlCharKinds.CommentMark) != 0)
             {
-                (var kind, end) = Read(source, index, kinds, syntax);
-                yield return new SqlToken(kind, index, end) { IsLineStart = isLineStart };
-                isLineStart = false;
+                end = SkipComment(source, index, syntax);
+                if (end > index)
+                {
+                    index = end;
+                    continue;
+                }
+
+                end = SkipExecutableMark(source, index, isExecutable, syntax);
+                isExecutable = end > index ? c == '/' : isExecutable;
             }
 
+            (var kind, end) = end > index ? (SqlTokenKind.Operator, end) : Read(source, index, kinds, syntax);
+            yield return new SqlToken(kind, index, end) { IsLineStart = isLineStart };
+            isLineStart = false;
             index = end;
         }
     }
@@ -38,14 +56,20 @@ public static class SqlScanner
     private static int SkipComment(string source, int start, SqlSyntax syntax)
     {
         var text = source.AsSpan(start);
-        if (text.StartsWith(LineComment, StringComparison.Ordinal))
+        if (IsLineComment(text, syntax))
         {
             var length = text.IndexOfAny(syntax.LineCommentEnds);
             return length < 0 ? source.Length : start + length;
         }
 
-        return text.StartsWith(CommentStart, StringComparison.Ordinal) ? SkipBlockComment(source, start + CommentStart.Length, syntax.HasNestedComments) : start;
+        return text.StartsWith(CommentStart, StringComparison.Ordinal) && !IsExecutableComment(text, syntax) ? SkipBlockComment(source, start + CommentStart.Length, syntax.HasNestedComments) : start;
     }
+
+    private static bool IsLineComment(ReadOnlySpan<char> text, SqlSyntax syntax) =>
+        (text[0] == '#') ||
+        (text.StartsWith(LineComment, StringComparison.Ordinal) && (!syntax.HasSpacedLineComments || (text.Length == LineComment.Length) || (text[LineComment.Length] is <= ' ' or '\u007F')));
+
+    private static bool IsExecutableComment(ReadOnlySpan<char> text, SqlSyntax syntax) => syntax.HasExecutableComments && text.StartsWith(ExecutableCommentStart, StringComparison.Ordinal);
 
     private static int SkipBlockComment(string source, int start, bool isNested)
     {
@@ -66,6 +90,19 @@ public static class SqlScanner
         }
 
         return index;
+    }
+
+    private static int SkipExecutableMark(string source, int start, bool isExecutable, SqlSyntax syntax)
+    {
+        var text = source.AsSpan(start);
+        if (IsExecutableComment(text, syntax))
+        {
+            var version = start + ExecutableCommentStart.Length;
+            var length = Math.Min(SkipDigits(source, version) - version, VersionMaxLength);
+            return length < VersionMinLength ? version : version + length;
+        }
+
+        return isExecutable && text.StartsWith(CommentEnd, StringComparison.Ordinal) ? start + CommentEnd.Length : start;
     }
 
     private static (SqlTokenKind Kind, int End) Read(string source, int start, SqlCharKinds kinds, SqlSyntax syntax)
@@ -97,48 +134,66 @@ public static class SqlScanner
             ';' => (SqlTokenKind.Semicolon, next),
             '(' => (SqlTokenKind.OpenParenthesis, next),
             ')' => (SqlTokenKind.CloseParenthesis, next),
-            '\'' => (SqlTokenKind.StringLiteral, SkipQuoted(source, next, c)),
-            _ when (kinds & SqlCharKinds.StringPrefix) != 0 => ReadPrefixed(source, start, syntax),
+            '\'' when !syntax.HasEscapedStrings => (SqlTokenKind.StringLiteral, SkipQuoted(source, next, c)),
+            _ when (kinds & SqlCharKinds.Prefix) != 0 => ReadPrefixed(source, start, syntax),
             _ => (SqlTokenKind.Operator, next)
         };
     }
 
     private static (SqlTokenKind Kind, int End) ReadPrefixed(string source, int start, SqlSyntax syntax)
     {
-        if (source[start] == '$')
+        var c = source[start];
+        var next = start + 1;
+        if (c == '$')
         {
             return ReadDollar(source, start, syntax);
         }
 
-        var next = start + 1;
-        return (next < source.Length) && (source[next] == '\'') ? (SqlTokenKind.StringLiteral, SkipEscapeString(source, next + 1)) : (SqlTokenKind.Word, SkipName(source, next, syntax));
+        if (c is '\'' or '"')
+        {
+            return (SqlTokenKind.StringLiteral, SkipEscaped(source, next, c));
+        }
+
+        if (Char.IsAsciiDigit(c) && IsNumber(source, start, syntax))
+        {
+            return (SqlTokenKind.Number, SkipNumber(source, start));
+        }
+
+        return (next < source.Length) && (source[next] == '\'') ? (SqlTokenKind.StringLiteral, SkipContinuedStrings(source, next + 1)) : (SqlTokenKind.Word, SkipName(source, next, syntax));
     }
 
-    private static int SkipEscapeString(string source, int start)
+    private static int SkipContinuedStrings(string source, int start)
+    {
+        var next = start;
+        while (true)
+        {
+            var end = SkipEscaped(source, next, '\'');
+            next = FindContinuedString(source, end);
+            if (next < 0)
+            {
+                return end;
+            }
+        }
+    }
+
+    private static int SkipEscaped(string source, int start, char quote)
     {
         var index = start;
         while (index < source.Length)
         {
-            var length = source.AsSpan(index).IndexOfAny('\'', '\\');
+            var length = source.AsSpan(index).IndexOfAny(quote, '\\');
             if (length < 0)
             {
                 break;
             }
 
             index += length;
-            if ((source[index] == '\\') || ((index + 1 < source.Length) && (source[index + 1] == '\'')))
-            {
-                index += 2;
-                continue;
-            }
-
-            var next = FindContinuedString(source, index + 1);
-            if (next < 0)
+            if ((source[index] != '\\') && ((index + 1 == source.Length) || (source[index + 1] != quote)))
             {
                 return index + 1;
             }
 
-            index = next;
+            index += 2;
         }
 
         return source.Length;
@@ -173,7 +228,7 @@ public static class SqlScanner
     private static (SqlTokenKind Kind, int End) ReadDollar(string source, int start, SqlSyntax syntax)
     {
         var text = source.AsSpan(start + 1);
-        if (!text.IsEmpty && Char.IsAsciiDigit(text[0]))
+        if (!syntax.HasDigitNames && !text.IsEmpty && Char.IsAsciiDigit(text[0]))
         {
             return (SqlTokenKind.Variable, SkipDigits(source, start + 1));
         }
@@ -181,7 +236,7 @@ public static class SqlScanner
         var length = text[..syntax.GetNameLength(text)].IndexOf('$');
         if (length < 0)
         {
-            return (SqlTokenKind.Operator, start + 1);
+            return syntax.HasDigitNames ? (SqlTokenKind.Word, SkipName(source, start, syntax)) : (SqlTokenKind.Operator, start + 1);
         }
 
         var tag = source.AsSpan(start, length + 2);
@@ -218,6 +273,30 @@ public static class SqlScanner
     }
 
     private static int SkipName(string source, int start, SqlSyntax syntax) => start + syntax.GetNameLength(source.AsSpan(start));
+
+    private static bool IsNumber(string source, int start, SqlSyntax syntax)
+    {
+        var end = SkipName(source, start, syntax);
+        var text = source.AsSpan(start, end - start);
+        if (text.StartsWith("0x", StringComparison.Ordinal))
+        {
+            return (text.Length > 2) && (SkipHexDigits(source, start + 2) == end);
+        }
+
+        var length = SkipDigits(source, start) - start;
+        if (length == text.Length)
+        {
+            return true;
+        }
+
+        if (text[length] is not ('e' or 'E'))
+        {
+            return false;
+        }
+
+        var exponent = source.AsSpan(start + length + 1);
+        return ((exponent.Length > 0) && Char.IsAsciiDigit(exponent[0])) || ((exponent.Length > 1) && (exponent[0] is '+' or '-') && Char.IsAsciiDigit(exponent[1]));
+    }
 
     private static int SkipNumber(string source, int start)
     {

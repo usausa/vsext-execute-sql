@@ -16,19 +16,25 @@ internal static class ToolLineReader
 
     public static (int Offset, string Command)? Find(string sql, IReadOnlyList<ExecutionUnit> units, SqlSyntax syntax)
     {
-        var index = 0;
-        var isStatementStart = true;
-        foreach (var token in SqlScanner.Scan(sql, syntax))
+        foreach (var unit in units)
         {
-            while ((index < units.Count) && (token.Start >= units[index].End))
+            if (Find(sql, unit, syntax) is { } line)
             {
-                index++;
-                isStatementStart = true;
+                return line;
             }
+        }
 
-            if ((index == units.Count) || (token.Start < units[index].Start))
+        return null;
+    }
+
+    private static (int Offset, string Command)? Find(string sql, ExecutionUnit unit, SqlSyntax syntax)
+    {
+        var isStatementStart = true;
+        foreach (var token in SqlScanner.Scan(sql, unit.Start, syntax))
+        {
+            if (token.Start >= unit.End)
             {
-                continue;
+                break;
             }
 
             if (token.IsLineStart)

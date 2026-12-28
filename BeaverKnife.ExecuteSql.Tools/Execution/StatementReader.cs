@@ -52,9 +52,7 @@ public static class StatementReader
         return start;
     }
 
-    private static bool IsQueryName(string sql, SqlToken previous) => previous.IsWord(sql, "WITH") || previous.IsWord(sql, "RECURSIVE") || previous.IsWord(sql, ",");
-
-    private static void AddUnit(List<ExecutionUnit> units, string sql, int start, List<SqlToken> tokens)
+    public static void AddUnit(ICollection<ExecutionUnit> units, string sql, int start, IReadOnlyList<SqlToken> tokens)
     {
         if (tokens is [] or [{ Kind: SqlTokenKind.Semicolon }])
         {
@@ -68,15 +66,19 @@ public static class StatementReader
         });
     }
 
-    private static string FindKeyword(string sql, List<SqlToken> tokens)
+    private static bool IsQueryName(string sql, SqlToken previous) => previous.IsWord(sql, "WITH") || previous.IsWord(sql, "RECURSIVE") || previous.IsWord(sql, ",");
+
+    private static string FindKeyword(string sql, IReadOnlyList<SqlToken> tokens)
     {
-        var index = tokens.FindIndex(static x => x.Kind == SqlTokenKind.Word);
-        if (index < 0)
+        for (var i = 0; i < tokens.Count; i++)
         {
-            return string.Empty;
+            if (tokens[i].Kind == SqlTokenKind.Word)
+            {
+                var token = tokens[FindMain(sql, tokens, i)];
+                return sql[token.Start..token.End].ToUpperInvariant();
+            }
         }
 
-        var token = tokens[FindMain(sql, tokens, index)];
-        return sql[token.Start..token.End].ToUpperInvariant();
+        return string.Empty;
     }
 }

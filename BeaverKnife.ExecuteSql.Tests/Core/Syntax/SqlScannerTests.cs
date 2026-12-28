@@ -62,6 +62,36 @@ public sealed class SqlScannerTests
     }
 
     [Theory]
+    [InlineData("`a``;` \"b\\\";\"\"\" 'c\\';''e' `d\\` e", "Name `a``;`", "StringLiteral \"b\\\";\"\"\"", "StringLiteral 'c\\';''e'", "Name `d\\`", "Word e")]
+    [InlineData("'a' '\\'' b 'c\\", "StringLiteral 'a'", "StringLiteral '\\''", "Word b", "StringLiteral 'c\\")]
+    [InlineData("a # b ' ;\nc #\rd\ne", "Word a", "Word c", "Word e")]
+    [InlineData("1--2 --\ta\nb --c -- d\n--", "Number 1", "Operator -", "Operator -", "Number 2", "Word b", "Operator -", "Operator -", "Word c")]
+    [InlineData("a--\u0001b", "Word a")]
+    [InlineData("1abc 1e 1e5 1e5a 1e+5 1e+ 1ex 2.5 2.5e-3 .5 0x1F 0x1G 0x", "Word 1abc", "Word 1e", "Number 1e5", "Number 1e5", "Word a", "Number 1e+5", "Word 1e", "Operator +", "Word 1ex", "Number 2.5", "Number 2.5e-3", "Operator .", "Number 5", "Number 0x1F", "Word 0x1G", "Word 0x")]
+    [InlineData("a$b $c $1 $ $$d;$$ $e1$ $$ $e1$ f$$g$$", "Word a$b", "Word $c", "Word $1", "Word $", "StringLiteral $$d;$$", "StringLiteral $e1$ $$ $e1$", "Word f$$g$$")]
+    [InlineData("@a @@global.b @'c;' @`d;` 'e'@'f'", "Variable @a", "Operator @", "Variable @global", "Operator .", "Word b", "Operator @", "StringLiteral 'c;'", "Operator @", "Name `d;`", "StringLiteral 'e'", "Operator @", "StringLiteral 'f'")]
+    [InlineData("a /* /* b */ c /*+ d */ e", "Word a", "Word c", "Word e")]
+    [InlineData("/*!50003 a */ b /*!080400 c*/ /*! d */ /*!123 e */", "Operator /*!50003", "Word a", "Operator */", "Word b", "Operator /*!080400", "Word c", "Operator */", "Operator /*!", "Word d", "Operator */", "Operator /*!", "Number 123", "Word e", "Operator */")]
+    [InlineData("/*! a /* b */ c */* d", "Operator /*!", "Word a", "Word c", "Operator */", "Operator *", "Word d")]
+    [InlineData("/*! a */ 1*/* b */2", "Operator /*!", "Word a", "Operator */", "Number 1", "Operator *", "Number 2")]
+    [InlineData("1*/* a */2", "Number 1", "Operator *", "Number 2")]
+    [InlineData("a\u00A0b\u3000c ? :d", "Word a\u00A0b\u3000c", "Operator ?", "Operator :", "Word d")]
+    public void TextIsSplitAsMySqlDoes(string source, params string[] tokens)
+    {
+        Assert.Equal(tokens, SqlScanner.Scan(source, SqlSyntax.MySql).Select(x => $"{x.Kind} {source[x.Start..x.End]}"));
+    }
+
+    [Fact]
+    public void TextIsScannedFromPosition()
+    {
+        const string source = "a$$\nb$$ c\nd";
+
+        Assert.Equal(["b$$", "c", "d"], SqlScanner.Scan(source, 4, SqlSyntax.MySql).Select(x => source[x.Start..x.End]));
+        Assert.Equal([true, false, true], SqlScanner.Scan(source, 4, SqlSyntax.MySql).Select(static x => x.IsLineStart));
+        Assert.Equal([false, true], SqlScanner.Scan(source, 7, SqlSyntax.MySql).Select(static x => x.IsLineStart));
+    }
+
+    [Theory]
     [InlineData("a b\n c\r\n\r\nd\re", "a", "c", "d", "e")]
     [InlineData("a /* \n */ b\n/* x */ c d", "a", "c")]
     [InlineData("a -- x\nb", "a", "b")]
