@@ -355,6 +355,31 @@ public sealed class PostgresSessionTests
             """{"event":"resultSetEnd","index":0,"rows":1,"total":1}""");
     }
 
+    [Theory]
+    [InlineData("SET client_encoding = 'SJIS';", "SJIS")]
+    [InlineData("SET NAMES 'EUC_JP';", "EUC_JP")]
+    [InlineData("BEGIN; SET LOCAL client_encoding = 'LATIN1';", "LATIN1")]
+    [InlineData("DO $$ BEGIN SET client_encoding = 'SJIS'; COMMIT; PERFORM 1 / 0; END $$;", "SJIS")]
+    [InlineData("BEGIN; SET client_encoding = 'SJIS'; SELECT 1 / 0; ROLLBACK;", "SJIS")]
+    public async Task CharactersAreKeptAfterChangeOfClientEncoding(string sql, string encoding)
+    {
+        var result = await PostgresClient.RunAsync($"CREATE TEMP TABLE t (a text); INSERT INTO t VALUES ('あ'); {sql} INSERT INTO t VALUES ('い'); SELECT a, length(a) FROM t; SELECT '表'; COMMIT;", continueOnError: true);
+
+        Assert.Equal([["あ", "1"], ["い", "1"], ["表"]], result.Events.OfType<RowsEvent>().SelectMany(static x => x.Rows));
+        Assert.Contains(new MessageEvent(MessageSeverity.Info, $"'client_encoding' was changed back from '{encoding}' to 'UTF8'."), result.Events.OfType<MessageEvent>());
+    }
+
+    [Theory]
+    [InlineData(";Client Encoding=SJIS")]
+    [InlineData(";Encoding=iso-8859-1")]
+    public async Task EncodingInConnectionStringIsNotUsed(string options)
+    {
+        var result = await PostgresClient.RunAsync("SELECT 'あ', length('あ');", options: options);
+
+        Assert.Equal([["あ", "1"]], Assert.Single(result.Events.OfType<RowsEvent>()).Rows);
+        Assert.Empty(result.Events.OfType<MessageEvent>());
+    }
+
     [Fact]
     public async Task ServerIsWritten()
     {

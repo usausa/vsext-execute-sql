@@ -2,6 +2,7 @@ namespace BeaverKnife.ExecuteSql.VisualStudio.Results;
 
 using System.Globalization;
 
+using BeaverKnife.ExecuteSql.Core.Configuration;
 using BeaverKnife.ExecuteSql.Core.Protocol;
 using BeaverKnife.ExecuteSql.VisualStudio.Documents;
 using BeaverKnife.ExecuteSql.VisualStudio.Execution;
@@ -13,6 +14,8 @@ internal sealed class ExecutionPresenter
     private readonly ResultModel model;
 
     private readonly SqlSource source;
+
+    private readonly DatabaseProvider provider;
 
     private readonly string connection;
 
@@ -30,10 +33,11 @@ internal sealed class ExecutionPresenter
 
     private EndEvent? completion;
 
-    public ExecutionPresenter(ResultModel model, SqlSource source, string connection)
+    public ExecutionPresenter(ResultModel model, SqlSource source, DatabaseProvider provider, string connection)
     {
         this.model = model;
         this.source = source;
+        this.provider = provider;
         this.connection = connection;
     }
 
@@ -150,6 +154,11 @@ internal sealed class ExecutionPresenter
         if ((completion is null) && outcome.IsTerminated)
         {
             Add(MessageKind.Warning, "The tool did not respond to the cancellation and was terminated.");
+            if (provider == DatabaseProvider.MySql)
+            {
+                Add(MessageKind.Warning, "The statement may still be running on the server, and its changes may be kept.");
+            }
+
             model.Status = StatusText.FormatTermination(connection);
             return;
         }

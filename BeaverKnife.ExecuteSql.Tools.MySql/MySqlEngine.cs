@@ -40,6 +40,10 @@ internal sealed class MySqlEngine : IDatabaseEngine
         try
         {
             await connection.OpenAsync(cancellationToken).ConfigureAwait(false);
+            if (isReadOnly)
+            {
+                await connection.SetReadOnlyAsync(true).ConfigureAwait(false);
+            }
         }
         catch (MySqlException ex)
         {
@@ -49,7 +53,7 @@ internal sealed class MySqlEngine : IDatabaseEngine
             throw ex.SqlState is null ? new ConnectionException(null, text, ex) : new ConnectionException(StatementError.GetCode(ex), $"{text} {ex.Message}", null);
         }
 
-        return new MySqlSession(connection, units, commandTimeout);
+        return new MySqlSession(connection, units, isReadOnly, commandTimeout);
     }
 
     private static MySqlConnectionStringBuilder ReadConnectionString(string connectionString)

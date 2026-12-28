@@ -1,5 +1,6 @@
 namespace BeaverKnife.ExecuteSql.VisualStudio.Results;
 
+using BeaverKnife.ExecuteSql.Core.Configuration;
 using BeaverKnife.ExecuteSql.Core.Protocol;
 using BeaverKnife.ExecuteSql.VisualStudio.Connections;
 using BeaverKnife.ExecuteSql.VisualStudio.Documents;
@@ -16,7 +17,7 @@ public sealed class ExecutionPresenterTests
     public ExecutionPresenterTests()
     {
         model.Tabs[0].IsReady = true;
-        presenter = new ExecutionPresenter(model, new SqlSource(FilePath, "x", 3, 5), "dev: app.db");
+        presenter = new ExecutionPresenter(model, new SqlSource(FilePath, "x", 3, 5), DatabaseProvider.Sqlite, "dev: app.db");
     }
 
     [Fact]
@@ -252,6 +253,19 @@ public sealed class ExecutionPresenterTests
         Assert.Equal("Canceled  |  dev: app.db", model.Status);
         Assert.Equal([(MessageKind.Warning, "The tool did not respond to the cancellation and was terminated.")], model.Messages.Select(static x => (x.Kind, x.Text)));
         Assert.Equal([false, true], model.Tabs.Select(static x => x.IsSelected));
+    }
+
+    [Fact]
+    public void ServerMayContinueAfterTermination()
+    {
+        new ExecutionPresenter(model, new SqlSource(FilePath, "x", 3, 5), DatabaseProvider.MySql, "dev: app").Complete(new ToolOutcome(-1, string.Empty, true));
+
+        Assert.Equal(
+            [
+                (MessageKind.Warning, "The tool did not respond to the cancellation and was terminated."),
+                (MessageKind.Warning, "The statement may still be running on the server, and its changes may be kept.")
+            ],
+            model.Messages.Select(static x => (x.Kind, x.Text)));
     }
 
     [Fact]

@@ -178,7 +178,7 @@ internal sealed class SqlExecutor
             return;
         }
 
-        var presenter = new ExecutionPresenter(Model, source, target.DisplayName);
+        var presenter = new ExecutionPresenter(Model, source, target.Provider, target.DisplayName);
         var client = new ToolClient(tool, presenter.Receive, (x, cancellationToken) => ConfirmPrompt.AskAsync(context, x, target.DisplayName, cancellationToken));
         presenter.Complete(await RunAsync(x => client.RunAsync(target.CreateRequest(source.Text), x), "Executing", target.DisplayName).ConfigureAwait(false));
         if (presenter.IsUpdateRequired)

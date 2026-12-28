@@ -32,6 +32,8 @@ internal sealed class PostgresEngine : IDatabaseEngine
         var builder = ReadConnectionString(connectionString);
         builder.Pooling = false;
         builder.IncludeErrorDetail = true;
+        builder.Encoding = PostgresSession.ClientEncoding;
+        builder.ClientEncoding = PostgresSession.ClientEncoding;
         if (isReadOnly)
         {
             builder.Options = $"{builder.Options ?? Environment.GetEnvironmentVariable("PGOPTIONS")} -c default_transaction_read_only=on";

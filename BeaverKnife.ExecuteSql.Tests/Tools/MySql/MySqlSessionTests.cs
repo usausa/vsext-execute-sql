@@ -6,6 +6,10 @@ using BeaverKnife.ExecuteSql.Core.Protocol;
 
 public sealed class MySqlSessionTests
 {
+    private const string CreateRows = "CREATE TABLE t (a int); INSERT INTO t VALUES (1), (2), (3), (4), (5);";
+
+    private const string ManyRows = "t a, t b, t c, t d, t e, t f, t g, t h, t i, t j, t k, t l";
+
     [Fact]
     public Task ResultsCountsAndMessagesAreInOrder()
     {
@@ -275,6 +279,155 @@ public sealed class MySqlSessionTests
         Assert.Equal(new ErrorEvent(null, "The statement exceeded the time limit (1 s).") { Line = 1, Column = 1 }, Assert.Single(result.Events.OfType<ErrorEvent>()));
         Assert.InRange(Assert.IsType<EndEvent>(result.Events[^1]).ElapsedMs, 1000, 20000);
         Assert.Equal([["a"]], Assert.Single(result.Events.OfType<RowsEvent>()).Rows);
+    }
+
+    [Fact]
+    public async Task LimitedSelectIsStopped()
+    {
+        var result = await MySqlClient.RunInDatabaseAsync($"{CreateRows} SELECT a.a FROM {ManyRows}; SELECT 1 AS a;", maxRows: 2);
+
+        Assert.Equal(0, result.ExitCode);
+        Assert.Equal([new ResultSetEndEvent(0, 2, null), new ResultSetEndEvent(1, 1, 1)], result.Events.OfType<ResultSetEndEvent>());
+        Assert.DoesNotContain(result.Events, static x => x is ErrorEvent or MessageEvent);
+        Assert.InRange(Assert.IsType<EndEvent>(result.Events[^1]).ElapsedMs, 0, 5_000);
+    }
+
+    [Theory]
+    [InlineData("SELECT a FROM t;", 4)]
+    [InlineData("SELECT a FROM t;", 5)]
+    [InlineData("SELECT a FROM t;", 6)]
+    [InlineData("SELECT a FROM t LIMIT 5;", 2)]
+    [InlineData("CALL p();", 2)]
+    [InlineData("PREPARE s FROM 'SELECT a FROM t'; EXECUTE s;", 2)]
+    [InlineData("SELECT a FROM t FOR UPDATE;", 2)]
+    public async Task ResultHasTotalWhenServerDoesNotLimitRows(string sql, int maxRows)
+    {
+        var result = await MySqlClient.RunInDatabaseAsync($"{CreateRows} CREATE PROCEDURE p() SELECT a FROM t; {sql}", maxRows: maxRows);
+
+        Assert.Equal(new ResultSetEndEvent(0, Math.Min(maxRows, 5), maxRows == 4 ? null : 5), Assert.Single(result.Events.OfType<ResultSetEndEvent>()));
+    }
+
+    [Theory]
+    [InlineData("INSERT INTO u SELECT a FROM t;")]
+    [InlineData("REPLACE INTO u SELECT a FROM t;")]
+    [InlineData("DROP TABLE u; CREATE TABLE u AS SELECT a FROM t;")]
+    [InlineData("SELECT f(a) FROM t FOR SHARE;")]
+    [InlineData("SET @n = 0; SELECT @n := @n + 1 FROM t; INSERT INTO u SELECT a FROM t WHERE a <= @n;")]
+    [InlineData("INSERT INTO u SELECT a FROM t WHERE a IN (SELECT a FROM t);")]
+    public async Task ChangesAreKeptWhenRowsAreLimited(string sql)
+    {
+        var result = await MySqlClient.RunInDatabaseAsync($"{CreateRows} CREATE TABLE u (a int); CREATE FUNCTION f(n int) RETURNS int MODIFIES SQL DATA BEGIN INSERT INTO u VALUES (n); RETURN n; END; {sql} SELECT COUNT(*) FROM u;", maxRows: 1);
+
+        Assert.Empty(result.Events.OfType<ErrorEvent>());
+        Assert.Equal([["5"]], result.Events.OfType<RowsEvent>().Last().Rows);
+    }
+
+    [Theory]
+    [InlineData($"SELECT a.a FROM {ManyRows};", 0)]
+    [InlineData($"SELECT a.a FROM {ManyRows} FOR SHARE;", 1)]
+    [InlineData($"SELECT COUNT(*) FROM {ManyRows} WHERE a.a + b.a = l.a + 100;", 0)]
+    [InlineData($"INSERT INTO u SELECT a.a FROM {ManyRows};", 0)]
+    [InlineData("SELECT SLEEP(60);", 0)]
+    [InlineData("SELECT REPEAT('x', 100000), IF(a > 2, SLEEP(60), a) FROM t;", 0)]
+    [InlineData("CALL p();", 0)]
+    public async Task RunningStatementIsCanceled(string sql, int maxRows)
+    {
+        var name = $"execute_sql_{Guid.NewGuid():N}";
+        var input = new RequestInput();
+        var timer = new Timer(_ => input.Close(), null, Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
+        await using var timerScope = timer.ConfigureAwait(true);
+
+        var result = await MySqlClient.RunAsync(
+            $"CREATE DATABASE {name}; USE {name}; {CreateRows} CREATE TABLE u (a int); CREATE PROCEDURE p() BEGIN SELECT 1; SELECT a.a FROM {ManyRows}; END; START TRANSACTION; INSERT INTO u VALUES (1); SELECT 1 / 0; {sql} SELECT 1;",
+            commandTimeout: 0,
+            maxRows: maxRows,
+            input: input,
+            written: x =>
+            {
+                if (x.Contains("Division by 0", StringComparison.Ordinal))
+                {
+                    timer.Change(TimeSpan.FromMilliseconds(500), Timeout.InfiniteTimeSpan);
+                }
+            });
+
+        var rows = await MySqlClient.RunAsync($"SELECT COUNT(*) FROM information_schema.processlist WHERE (db = '{name}') AND (id <> CONNECTION_ID()); SELECT COUNT(*) FROM {name}.u; DROP DATABASE {name};");
+        Assert.Equal(130, result.ExitCode);
+        Assert.Empty(result.Events.OfType<ErrorEvent>());
+        Assert.Equal(["Division by 0", "1 statement was not executed.", "The transaction was rolled back because it was not committed."], result.Events.OfType<MessageEvent>().Select(static x => x.Text));
+        Assert.Equal(ExecutionStatus.Canceled, Assert.IsType<EndEvent>(result.Events[^1]).Status);
+        Assert.InRange(((EndEvent)result.Events[^1]).ElapsedMs, 0, 10_000);
+        Assert.Equal(["0", "0"], rows.Events.OfType<RowsEvent>().Select(static x => x.Rows[0][0]));
+    }
+
+    [Theory]
+    [InlineData("SELECT COUNT(*) FROM t;", 0)]
+    [InlineData("SHOW TABLES; START TRANSACTION; SELECT a FROM t; ROLLBACK; SET @a = 1; DO 1;", 0)]
+    [InlineData("EXPLAIN UPDATE t SET a = 1; DESC FORMAT = TREE DELETE FROM t WHERE a = f(1); EXPLAIN SELECT f(1);", 0)]
+    [InlineData("EXPLAIN DELETE FROM t; SELECT f(1);", 1)]
+    [InlineData("SELECT 1; SELECT f(1);", 1)]
+    [InlineData("SELECT missing; START TRANSACTION; SELECT f(1); COMMIT;", 1)]
+    [InlineData("SELECT f(a) FROM t;", 1)]
+    [InlineData("EXPLAIN ANALYZE SELECT f(1);", 1)]
+    [InlineData("SET autocommit = 0; SELECT f(1); COMMIT;", 1)]
+    public async Task HiddenChangeIsConfirmed(string sql, int count)
+    {
+        var name = $"execute_sql_{Guid.NewGuid():N}";
+        var input = new RequestInput();
+        await MySqlClient.RunAsync($"CREATE DATABASE {name}; USE {name}; {CreateRows} CREATE TABLE u (a int); CREATE FUNCTION f(n int) RETURNS int MODIFIES SQL DATA BEGIN INSERT INTO u VALUES (n); RETURN n; END;");
+
+        var result = await MySqlClient.RunAsync(
+            $"USE {name}; {sql} SELECT COUNT(*) FROM u;",
+            continueOnError: true,
+            confirm: ConfirmMode.Changes,
+            input: input,
+            written: x =>
+            {
+                if (x.Contains("\"confirm\"", StringComparison.Ordinal))
+                {
+                    _ = input.WriteAsync("""{"id":7,"confirm":true}""" + "\n");
+                }
+            });
+
+        await MySqlClient.RunAsync($"DROP DATABASE {name};");
+        Assert.Equal(count, result.Events.OfType<ConfirmEvent>().Count());
+        Assert.All(result.Events.OfType<ConfirmEvent>(), static x => Assert.Equal(ConfirmReason.Refused, x.Reason));
+        Assert.DoesNotContain(result.Events, static x => x is ErrorEvent { Code: not "1054" });
+        Assert.Equal(count > 0, result.Events.OfType<RowsEvent>().Last().Rows[0][0] != "0");
+    }
+
+    [Fact]
+    public async Task TransactionDeclaredReadOnlyRefusesChange()
+    {
+        var result = await MySqlClient.RunInDatabaseAsync($"{CreateRows} START TRANSACTION READ ONLY; DELETE FROM t WHERE a = 1;");
+
+        Assert.Equal(1, result.ExitCode);
+        Assert.Equal("1792", Assert.Single(result.Events.OfType<ErrorEvent>()).Code);
+        Assert.Empty(result.Events.OfType<ConfirmEvent>());
+    }
+
+    [Fact]
+    public async Task RefusedChangeIsNotMade()
+    {
+        var name = $"execute_sql_{Guid.NewGuid():N}";
+        var input = new RequestInput();
+        await MySqlClient.RunAsync($"CREATE DATABASE {name}; USE {name}; CREATE TABLE u (a int); CREATE FUNCTION f(n int) RETURNS int MODIFIES SQL DATA BEGIN INSERT INTO u VALUES (n); RETURN n; END;");
+
+        var result = await MySqlClient.RunAsync(
+            $"USE {name}; SELECT f(1);",
+            confirm: ConfirmMode.Changes,
+            input: input,
+            written: x =>
+            {
+                if (x.Contains("\"confirm\"", StringComparison.Ordinal))
+                {
+                    _ = input.WriteAsync("""{"id":7,"confirm":false}""" + "\n");
+                }
+            });
+
+        var rows = await MySqlClient.RunAsync($"SELECT COUNT(*) FROM {name}.u; DROP DATABASE {name};");
+        Assert.Equal(130, result.ExitCode);
+        Assert.Equal(["SELECT"], Assert.Single(result.Events.OfType<ConfirmEvent>()).Statements);
+        Assert.Equal([["0"]], Assert.Single(rows.Events.OfType<RowsEvent>()).Rows);
     }
 
     [Fact]

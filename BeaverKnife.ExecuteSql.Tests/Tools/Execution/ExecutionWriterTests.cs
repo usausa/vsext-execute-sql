@@ -148,6 +148,23 @@ public sealed class ExecutionWriterTests
         Assert.Equal(new ResultSetEndEvent(0, 1, 5), output.Events.Last());
     }
 
+    [Theory]
+    [InlineData(2, 2L)]
+    [InlineData(3, null)]
+    [InlineData(4, 4L)]
+    public async Task TotalIsUnknownWhenServerLimitsRows(int count, long? total)
+    {
+        using var output = new FakeOutput();
+        var writer = new ExecutionWriter(output, 2, 0) { IsLimitedByServer = true };
+        await using var writerScope = writer.ConfigureAwait(true);
+        var reader = new EndActionReader(count, static () => { });
+        await using var readerScope = reader.ConfigureAwait(true);
+
+        writer.WriteResult(reader, Columns, static (_, _) => new CellValue("a", 1), static () => false, TestContext.Current.CancellationToken);
+
+        Assert.Equal(new ResultSetEndEvent(0, 2, total), output.Events.Last());
+    }
+
     [Fact]
     public async Task CutValuesHavePositionInGroup()
     {

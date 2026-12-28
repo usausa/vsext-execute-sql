@@ -15,8 +15,6 @@ public sealed class ExecutionWriter : IAsyncDisposable
 
     private readonly IExecutionOutput output;
 
-    private readonly int maxRows;
-
     private readonly int maxCellLength;
 
     private readonly Timer timer;
@@ -36,11 +34,15 @@ public sealed class ExecutionWriter : IAsyncDisposable
     internal ExecutionWriter(IExecutionOutput output, int maxRows, int maxCellLength)
     {
         this.output = output;
-        this.maxRows = maxRows;
+        MaxRows = maxRows;
         this.maxCellLength = maxCellLength == 0 ? Int32.MaxValue : maxCellLength;
         timer = new Timer(static x => ((ExecutionWriter)x!).OnTimer(), this, Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
         timer.Change(FlushInterval, Timeout.InfiniteTimeSpan);
     }
+
+    public int MaxRows { get; }
+
+    public bool IsLimitedByServer { get; set; }
 
     public bool HasErrors { get; private set; }
 
@@ -77,9 +79,9 @@ public sealed class ExecutionWriter : IAsyncDisposable
             while (reader.Read())
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                if ((maxRows > 0) && (rowCount >= maxRows))
+                if ((MaxRows > 0) && (rowCount >= MaxRows))
                 {
-                    if ((rowCount == maxRows) && canStop())
+                    if ((rowCount == MaxRows) && canStop())
                     {
                         return true;
                     }
@@ -103,7 +105,7 @@ public sealed class ExecutionWriter : IAsyncDisposable
                 cuts.Clear();
             }
 
-            EndResult(true);
+            EndResult(!IsLimitedByServer || (rowCount != MaxRows + 1L));
             return false;
         }
         finally
@@ -145,7 +147,7 @@ public sealed class ExecutionWriter : IAsyncDisposable
             if (isResultOpen)
             {
                 isResultOpen = false;
-                Write(new ResultSetEndEvent(resultCount - 1, maxRows > 0 ? Math.Min(rowCount, maxRows) : rowCount, isComplete && !isResultBroken ? rowCount : null));
+                Write(new ResultSetEndEvent(resultCount - 1, MaxRows > 0 ? Math.Min(rowCount, MaxRows) : rowCount, isComplete && !isResultBroken ? rowCount : null));
             }
         }
     }

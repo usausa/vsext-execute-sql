@@ -16,13 +16,19 @@ internal sealed class MySqlSession : IDatabaseSession
 
     private readonly WarningRule warningRule;
 
+    private readonly bool isReadOnly;
+
     private readonly int commandTimeout;
 
-    public MySqlSession(MySqlConnection connection, IReadOnlyList<ExecutionUnit> units, int commandTimeout)
+    private bool canLimit;
+
+    public MySqlSession(MySqlConnection connection, IReadOnlyList<ExecutionUnit> units, bool isReadOnly, int commandTimeout)
     {
         this.connection = connection;
         warningRule = new WarningRule(units);
+        this.isReadOnly = isReadOnly;
         this.commandTimeout = commandTimeout;
+        canLimit = RowLimitRule.CanLimit(units);
     }
 
     public string Server => $"MySQL {connection.ServerVersion}";
@@ -37,21 +43,20 @@ internal sealed class MySqlSession : IDatabaseSession
             return;
         }
 
+        if (canLimit && (writer.MaxRows > 0))
+        {
+            await connection.SetRowLimitAsync(writer.MaxRows + 1L).ConfigureAwait(false);
+            writer.IsLimitedByServer = true;
+            canLimit = false;
+        }
+
         try
         {
-            if (warningRule.CanRead(unit))
-            {
-                await ReadWithWarningsAsync(unit, writer, cancellationToken).ConfigureAwait(false);
-            }
-            else
-            {
-                await ReadAsync(unit, writer, cancellationToken).ConfigureAwait(false);
-            }
-
-            if (IsCharacterSetChange(unit))
-            {
-                await ResetCharacterSetAsync().ConfigureAwait(false);
-            }
+            await ReadUnitAsync(unit, writer, cancellationToken).ConfigureAwait(false);
+        }
+        catch (MySqlException ex) when (IsRefused(ex))
+        {
+            throw new ChangeRefusedException(unit, ex);
         }
         catch (MySqlException ex) when ((ex.ErrorCode == MySqlErrorCode.CommandTimeoutExpired) && !cancellationToken.IsCancellationRequested)
         {
@@ -60,6 +65,43 @@ internal sealed class MySqlSession : IDatabaseSession
         catch (MySqlException ex) when ((ex.SqlState is not null) && !cancellationToken.IsCancellationRequested)
         {
             writer.Write(StatementError.Create(unit, ex));
+        }
+    }
+
+    private async Task ReadUnitAsync(ExecutionUnit unit, ExecutionWriter writer, CancellationToken cancellationToken)
+    {
+        try
+        {
+            await ReadWithRuleAsync(unit, writer, cancellationToken).ConfigureAwait(false);
+        }
+        catch (MySqlException ex) when (IsRefused(ex) && IsPlan(unit))
+        {
+            await connection.SetReadOnlyAsync(false).ConfigureAwait(false);
+            try
+            {
+                await ReadWithRuleAsync(unit, writer, cancellationToken).ConfigureAwait(false);
+            }
+            finally
+            {
+                await connection.SetReadOnlyAsync(true).ConfigureAwait(false);
+            }
+        }
+
+        if (IsCharacterSetChange(unit))
+        {
+            await connection.ResetCharacterSetAsync().ConfigureAwait(false);
+        }
+    }
+
+    private async Task ReadWithRuleAsync(ExecutionUnit unit, ExecutionWriter writer, CancellationToken cancellationToken)
+    {
+        if (warningRule.CanRead(unit))
+        {
+            await ReadWithWarningsAsync(unit, writer, cancellationToken).ConfigureAwait(false);
+        }
+        else
+        {
+            await ReadAsync(unit, writer, cancellationToken).ConfigureAwait(false);
         }
     }
 
@@ -105,6 +147,7 @@ internal sealed class MySqlSession : IDatabaseSession
                 hasResult = true;
                 var schema = await reader.GetColumnSchemaAsync(cancellationToken).ConfigureAwait(false);
                 var columns = schema.Select(static x => ColumnReader.Create((MySqlDbColumn)x)).ToList();
+                using var cancellation = cancellationToken.Register(command.Cancel);
                 writer.WriteResult(reader, columns.ConvertAll(static x => x.Column), (ordinal, maxLength) => columns[ordinal].Read(reader, ordinal, maxLength), static () => false, cancellationToken);
             }
         }
@@ -144,16 +187,13 @@ internal sealed class MySqlSession : IDatabaseSession
 
     private static MessageEvent CreateMessage(string level, string text) => new(level == "Note" ? MessageSeverity.Info : MessageSeverity.Warning, text);
 
+    private bool IsRefused(MySqlException exception) => isReadOnly && (exception.ErrorCode == MySqlErrorCode.CannotExecuteInReadOnlyTransaction);
+
+    private static bool IsPlan(ExecutionUnit unit) =>
+        (unit.Keyword is "EXPLAIN" or "DESCRIBE" or "DESC") && !SqlScanner.Scan(unit.Text, SqlSyntax.MySql).Any(x => x.IsWord(unit.Text, "ANALYZE"));
+
     private static bool IsCharacterSetChange(ExecutionUnit unit) =>
         (unit.Keyword == "SET") && (unit.Text.Contains("NAMES", StringComparison.OrdinalIgnoreCase) || unit.Text.Contains("CHAR", StringComparison.OrdinalIgnoreCase));
-
-    private async Task ResetCharacterSetAsync()
-    {
-        var command = connection.CreateCommand();
-        await using var commandScope = command.ConfigureAwait(false);
-        command.CommandText = "SET character_set_client = utf8mb4, character_set_results = utf8mb4";
-        await command.ExecuteNonQueryAsync(CancellationToken.None).ConfigureAwait(false);
-    }
 
     public async Task<bool> RollbackAsync()
     {

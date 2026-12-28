@@ -10,6 +10,8 @@ using Npgsql;
 
 internal sealed class PostgresSession : IDatabaseSession
 {
+    public const string ClientEncoding = "UTF8";
+
     private readonly NpgsqlDataSource dataSource;
 
     private readonly NpgsqlConnection connection;
@@ -73,6 +75,8 @@ internal sealed class PostgresSession : IDatabaseSession
             connection.Notice -= OnNotice;
         }
 
+        await ResetClientEncodingAsync(writer).ConfigureAwait(false);
+
         void OnNotice(object sender, NpgsqlNoticeEventArgs e) => writer.Write(CreateMessage(e.Notice));
     }
 
@@ -111,6 +115,25 @@ internal sealed class PostgresSession : IDatabaseSession
 
     private static MessageEvent CreateMessage(PostgresNotice notice) =>
         new(notice.InvariantSeverity == "WARNING" ? MessageSeverity.Warning : MessageSeverity.Info, StatementError.FormatText(notice.MessageText, ("DETAIL", notice.Detail), ("HINT", notice.Hint)));
+
+    private async Task ResetClientEncodingAsync(ExecutionWriter writer)
+    {
+        if (connection.State != ConnectionState.Open)
+        {
+            return;
+        }
+
+        if (!connection.PostgresParameters.TryGetValue("client_encoding", out var encoding) || (encoding == ClientEncoding))
+        {
+            return;
+        }
+
+        var command = connection.CreateCommand();
+        await using var commandScope = command.ConfigureAwait(false);
+        command.CommandText = $"SET client_encoding = '{ClientEncoding}'";
+        await command.ExecuteNonQueryAsync(CancellationToken.None).ConfigureAwait(false);
+        writer.Write(new MessageEvent(MessageSeverity.Info, $"'client_encoding' was changed back from '{encoding}' to '{ClientEncoding}'."));
+    }
 
     public async Task<bool> RollbackAsync()
     {
