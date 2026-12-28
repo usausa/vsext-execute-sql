@@ -11,10 +11,12 @@ internal sealed class ResultModel : NotifyPropertyChangedObject
 {
     private readonly MessageTab messages = new();
 
-    public ResultModel(ConnectionList connections, AsyncCommand executeCommand, AsyncCommand openCommand, AsyncCommand copyCommand, AsyncCommand visibilityCommand)
+    public ResultModel(ConnectionList connections, AsyncCommand executeCommand, AsyncCommand cancelCommand, AsyncCommand openCommand, AsyncCommand copyCommand, AsyncCommand visibilityCommand)
     {
         Connections = connections;
         ExecuteCommand = executeCommand;
+        CancelCommand = cancelCommand;
+        CancelCommand.CanExecute = false;
         OpenCommand = openCommand;
         CopyCommand = copyCommand;
         VisibilityCommand = visibilityCommand;
@@ -26,6 +28,9 @@ internal sealed class ResultModel : NotifyPropertyChangedObject
 
     [DataMember]
     public AsyncCommand ExecuteCommand { get; }
+
+    [DataMember]
+    public AsyncCommand CancelCommand { get; }
 
     [DataMember]
     public AsyncCommand OpenCommand { get; }

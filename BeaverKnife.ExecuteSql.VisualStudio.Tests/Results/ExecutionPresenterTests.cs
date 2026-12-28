@@ -206,11 +206,23 @@ public sealed class ExecutionPresenterTests
     }
 
     [Fact]
-    public async Task ConfirmationIsRefused()
+    public void TerminationIsShown()
     {
-        var answer = await presenter.ConfirmAsync(new ConfirmEvent(1, ConfirmReason.Changes, ["INSERT", "DELETE"], "app.db", null));
+        ReceiveResult(0, [["1"]]);
+        presenter.Complete(new ToolOutcome(-1, "detail", true));
 
-        Assert.False(answer);
-        Assert.Equal(["INSERT, DELETE must be confirmed before execution. Nothing was executed."], model.Messages.Select(static x => x.Text));
+        Assert.Equal("Canceled  |  dev: app.db", model.Status);
+        Assert.Equal([(MessageKind.Warning, "The tool did not respond to the cancellation and was terminated.")], model.Messages.Select(static x => (x.Kind, x.Text)));
+        Assert.Equal([false, true], model.Tabs.Select(static x => x.IsSelected));
+    }
+
+    [Fact]
+    public void EndIsShownEvenIfTerminated()
+    {
+        presenter.Receive(new EndEvent(ExecutionStatus.Canceled, 1));
+        presenter.Complete(new ToolOutcome(-1, string.Empty, true));
+
+        Assert.Equal("Canceled  |  1 ms  |  dev: app.db", model.Status);
+        Assert.Empty(model.Messages);
     }
 }

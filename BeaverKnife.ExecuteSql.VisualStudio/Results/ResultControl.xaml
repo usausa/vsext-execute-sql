@@ -118,6 +118,12 @@
                     <TextBlock Text="Execute" Margin="4,0,0,0" />
                 </StackPanel>
             </Button>
+            <Button Command="{Binding CancelCommand}" AutomationProperties.AutomationId="Cancel" Padding="6,1" Margin="4,0,0,0">
+                <StackPanel Orientation="Horizontal">
+                    <vs:Image Source="KnownMonikers.Stop" />
+                    <TextBlock Text="Cancel" Margin="4,0,0,0" />
+                </StackPanel>
+            </Button>
             <Button Command="{Binding CopyCommand}" CommandParameter="{Binding SelectedItem, ElementName=Tabs}" IsEnabled="{Binding SelectedItem.CanCopy, ElementName=Tabs, FallbackValue=False}" AutomationProperties.AutomationId="CopyAll" Padding="6,1" Margin="4,0,0,0">
                 <StackPanel Orientation="Horizontal">
                     <vs:Image Source="KnownMonikers.Copy" />

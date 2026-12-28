@@ -12,6 +12,12 @@
   <resheader name="writer">
     <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
   </resheader>
+  <data name="ConfirmChoice" xml:space="preserve">
+    <value>Execute</value>
+  </data>
+  <data name="ConfirmTitle" xml:space="preserve">
+    <value>Execute SQL</value>
+  </data>
   <data name="ConnectionDialogTitle" xml:space="preserve">
     <value>SQL Connection</value>
   </data>

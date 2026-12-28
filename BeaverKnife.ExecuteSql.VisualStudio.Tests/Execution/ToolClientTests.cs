@@ -1,5 +1,7 @@
 namespace BeaverKnife.ExecuteSql.VisualStudio.Execution;
 
+using System.Diagnostics;
+
 using BeaverKnife.ExecuteSql.Core.Protocol;
 
 public sealed class ToolClientTests : IDisposable
@@ -8,8 +10,11 @@ public sealed class ToolClientTests : IDisposable
 
     private readonly List<ExecutionEvent> events = [];
 
+    private readonly CancellationTokenSource source = new();
+
     public void Dispose()
     {
+        source.Dispose();
         directory.Dispose();
     }
 
@@ -75,11 +80,81 @@ public sealed class ToolClientTests : IDisposable
         Assert.Equal(new ToolOutcome(9, string.Empty), outcome);
     }
 
-    private Task<ToolOutcome> RunAsync(string script, bool answer = false, string request = "SELECT 1")
+    [Fact]
+    public async Task InputIsClosedOnCancel()
+    {
+        directory.Write("start.txt", """{"event":"start","id":1,"protocol":1,"tool":"1.0.0","server":"SQLite"}""" + "\r\n");
+        directory.Write("end.txt", """{"event":"end","status":"canceled","elapsedMs":1}""" + "\r\n");
+
+        var outcome = await RunAsync(
+            """
+            set /p request=
+            type "%~dp0start.txt"
+            set /p wait=
+            type "%~dp0end.txt"
+            exit /b 130
+            """,
+            x =>
+            {
+                events.Add(x);
+                source.Cancel();
+            });
+
+        Assert.Equal(new ToolOutcome(130, string.Empty), outcome);
+        Assert.Equal([new StartEvent(1, 1, "1.0.0", "SQLite"), new EndEvent(ExecutionStatus.Canceled, 1)], events);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task AnswerIsNotSentAfterCancel(bool isPromptClosed)
+    {
+        directory.Write("output.txt", """{"event":"confirm","id":1,"reason":"withoutWhere","statements":["DELETE"],"dataSource":"a.db"}""" + "\r\n");
+
+        var outcome = await RunAsync(
+            """
+            set /p request=
+            type "%~dp0output.txt"
+            set answer=none
+            set /p answer=
+            set answer 1>&2
+            """,
+            events.Add,
+            async token =>
+            {
+                await source.CancelAsync().ConfigureAwait(true);
+                if (isPromptClosed)
+                {
+                    token.ThrowIfCancellationRequested();
+                }
+
+                return true;
+            });
+
+        Assert.Equal("answer=none", outcome.ErrorOutput);
+        Assert.False(outcome.IsTerminated);
+    }
+
+    [Fact]
+    public async Task UnresponsiveToolIsTerminated()
+    {
+        await source.CancelAsync();
+        var stopwatch = Stopwatch.StartNew();
+
+        var outcome = await RunAsync("ping -n 21 127.0.0.1 > nul");
+
+        Assert.True(outcome.IsTerminated);
+        Assert.InRange(stopwatch.Elapsed.TotalSeconds, 0.5, 15);
+    }
+
+    private Task<ToolOutcome> RunAsync(string script, bool answer = false, string request = "SELECT 1") =>
+        RunAsync(script, events.Add, _ => Task.FromResult(answer), request);
+
+    private Task<ToolOutcome> RunAsync(string script, Action<ExecutionEvent> receive, Func<CancellationToken, Task<bool>>? confirm = null, string request = "SELECT 1")
     {
         var path = directory.Write("tool.cmd", $"@echo off\r\n{script}\r\n");
-        var client = new ToolClient(path, events.Add, _ => Task.FromResult(answer));
-        return client.RunAsync(new ExecuteRequest
+        var client = new ToolClient(path, receive, (_, token) => confirm is null ? Task.FromResult(false) : confirm(token)) { StopTimeout = TimeSpan.FromSeconds(0.5) };
+        var value = new ExecuteRequest
         {
             Id = 1,
             ConnectionString = "Data Source=a.db",
@@ -91,6 +166,7 @@ public sealed class ToolClientTests : IDisposable
             Plan = PlanMode.None,
             Confirm = ConfirmMode.Never,
             ContinueOnError = false
-        });
+        };
+        return client.RunAsync(value, source.Token);
     }
 }

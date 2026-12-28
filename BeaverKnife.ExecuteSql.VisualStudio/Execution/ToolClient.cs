@@ -16,25 +16,33 @@ internal sealed class ToolClient
 
     private readonly Action<ExecutionEvent> receive;
 
-    private readonly Func<ConfirmEvent, Task<bool>> confirm;
+    private readonly Func<ConfirmEvent, CancellationToken, Task<bool>> confirm;
 
-    public ToolClient(string path, Action<ExecutionEvent> receive, Func<ConfirmEvent, Task<bool>> confirm)
+    public ToolClient(string path, Action<ExecutionEvent> receive, Func<ConfirmEvent, CancellationToken, Task<bool>> confirm)
     {
         this.path = path;
         this.receive = receive;
         this.confirm = confirm;
     }
 
-    public async Task<ToolOutcome> RunAsync(ExecuteRequest request)
+    internal TimeSpan StopTimeout { get; init; } = TimeSpan.FromSeconds(3);
+
+    public async Task<ToolOutcome> RunAsync(ExecuteRequest request, CancellationToken cancellationToken)
     {
         using var process = new Process();
         process.StartInfo = CreateStartInfo(path);
         process.Start();
-        var error = ReadErrorAsync(process.StandardError);
-        await SendAsync(process.StandardInput, RequestWriter.WriteRequest(request)).ConfigureAwait(false);
-        await ReadEventsAsync(process).ConfigureAwait(false);
-        await process.WaitForExitAsync().ConfigureAwait(false);
-        return new ToolOutcome(process.ExitCode, await error.ConfigureAwait(false));
+        using var limit = new CancellationTokenSource();
+        var termination = limit.Token.Register(() => Terminate(process));
+        await using (termination.ConfigureAwait(false))
+        {
+            var registration = cancellationToken.Register(() => limit.CancelAfter(StopTimeout));
+            await using (registration.ConfigureAwait(false))
+            {
+                var outcome = await ExecuteAsync(process, request, cancellationToken).ConfigureAwait(false);
+                return outcome with { IsTerminated = limit.IsCancellationRequested };
+            }
+        }
     }
 
     internal static ProcessStartInfo CreateStartInfo(string path)
@@ -61,6 +69,30 @@ internal sealed class ToolClient
         }
 
         return info;
+    }
+
+    private static void Terminate(Process process)
+    {
+        try
+        {
+            process.Kill(true);
+        }
+        catch (AggregateException)
+        {
+        }
+    }
+
+    private async Task<ToolOutcome> ExecuteAsync(Process process, ExecuteRequest request, CancellationToken cancellationToken)
+    {
+        var error = ReadErrorAsync(process.StandardError);
+        await SendAsync(process.StandardInput, RequestWriter.WriteRequest(request)).ConfigureAwait(false);
+        while (await ReceiveAsync(process, cancellationToken).ConfigureAwait(false) is { } confirmation)
+        {
+            await AnswerAsync(process.StandardInput, confirmation, cancellationToken).ConfigureAwait(false);
+        }
+
+        await process.WaitForExitAsync(CancellationToken.None).ConfigureAwait(false);
+        return new ToolOutcome(process.ExitCode, await error.ConfigureAwait(false));
     }
 
     private static async Task<string> ReadErrorAsync(StreamReader reader)
@@ -91,23 +123,37 @@ internal sealed class ToolClient
         }
     }
 
-    private async Task ReadEventsAsync(Process process)
+    private async Task<ConfirmEvent?> ReceiveAsync(Process process, CancellationToken cancellationToken)
     {
-        while (await process.StandardOutput.ReadLineAsync().ConfigureAwait(false) is { } line)
+        var registration = cancellationToken.Register(() => Close(process.StandardInput));
+        await using (registration.ConfigureAwait(false))
         {
-            if (ReadEvent(line) is not { } value)
+            while (await process.StandardOutput.ReadLineAsync(CancellationToken.None).ConfigureAwait(false) is { } line)
             {
-                continue;
-            }
+                var value = ReadEvent(line);
+                if (value is ConfirmEvent confirmation)
+                {
+                    return confirmation;
+                }
 
-            if (value is ConfirmEvent confirmation)
-            {
-                var answer = new ConfirmAnswer(confirmation.Id, await confirm(confirmation).ConfigureAwait(false));
-                await SendAsync(process.StandardInput, RequestWriter.WriteAnswer(answer)).ConfigureAwait(false);
-                continue;
+                if (value is not null)
+                {
+                    receive(value);
+                }
             }
+        }
 
-            receive(value);
+        return null;
+    }
+
+    private static void Close(StreamWriter writer)
+    {
+        try
+        {
+            writer.Close();
+        }
+        catch (IOException)
+        {
         }
     }
 
@@ -120,6 +166,19 @@ internal sealed class ToolClient
         catch (JsonException)
         {
             return new MessageEvent(MessageSeverity.Warning, line);
+        }
+    }
+
+    private async Task AnswerAsync(StreamWriter writer, ConfirmEvent confirmation, CancellationToken cancellationToken)
+    {
+        try
+        {
+            var answer = new ConfirmAnswer(confirmation.Id, await confirm(confirmation, cancellationToken).ConfigureAwait(false));
+            cancellationToken.ThrowIfCancellationRequested();
+            await SendAsync(writer, RequestWriter.WriteAnswer(answer)).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
         }
     }
 }

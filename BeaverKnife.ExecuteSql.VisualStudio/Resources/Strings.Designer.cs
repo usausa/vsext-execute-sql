@@ -58,6 +58,24 @@ namespace BeaverKnife.ExecuteSql.VisualStudio.Resources {
         }
         
         /// <summary>
+        ///   Looks up a localized string similar to Execute.
+        /// </summary>
+        internal static string ConfirmChoice {
+            get {
+                return ResourceManager.GetString("ConfirmChoice", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Execute SQL.
+        /// </summary>
+        internal static string ConfirmTitle {
+            get {
+                return ResourceManager.GetString("ConfirmTitle", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Looks up a localized string similar to SQL Connection.
         /// </summary>
         internal static string ConnectionDialogTitle {

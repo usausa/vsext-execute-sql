@@ -119,12 +119,6 @@ internal sealed class ExecutionPresenter
         completed.Change(() => completed.Title = $"{name} ({StatusText.FormatCount(resultSetEnd)})");
     }
 
-    public Task<bool> ConfirmAsync(ConfirmEvent value)
-    {
-        Add(MessageKind.Warning, $"{String.Join(", ", value.Statements)} must be confirmed before execution. Nothing was executed.");
-        return Task.FromResult(false);
-    }
-
     public void Complete(ToolOutcome outcome)
     {
         if (results.Count > MaxTables)
@@ -135,6 +129,13 @@ internal sealed class ExecutionPresenter
         if (hasError || (completion is null))
         {
             model.SelectMessages();
+        }
+
+        if ((completion is null) && outcome.IsTerminated)
+        {
+            Add(MessageKind.Warning, "The tool did not respond to the cancellation and was terminated.");
+            model.Status = StatusText.FormatTermination(connection);
+            return;
         }
 
         if (completion is null)

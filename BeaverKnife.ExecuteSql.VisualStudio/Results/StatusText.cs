@@ -8,8 +8,8 @@ internal static class StatusText
 {
     private const string Separator = "  |  ";
 
-    public static string FormatRunning(TimeSpan elapsed, string connection) =>
-        String.Create(CultureInfo.InvariantCulture, $"Executing... {(long)elapsed.TotalSeconds:N0} s{Separator}{connection}");
+    public static string FormatRunning(TimeSpan elapsed, string connection, bool isCanceling) =>
+        String.Create(CultureInfo.InvariantCulture, $"{(isCanceling ? "Canceling" : "Executing")}... {(long)elapsed.TotalSeconds:N0} s{Separator}{connection}");
 
     public static string FormatEnd(EndEvent end, IReadOnlyList<ResultSetEndEvent> results, string connection)
     {
@@ -25,6 +25,8 @@ internal static class StatusText
     }
 
     public static string FormatFailure(string connection) => $"Failed{Separator}{connection}";
+
+    public static string FormatTermination(string connection) => $"Canceled{Separator}{connection}";
 
     private static string FormatStatus(ExecutionStatus status) => status switch
     {

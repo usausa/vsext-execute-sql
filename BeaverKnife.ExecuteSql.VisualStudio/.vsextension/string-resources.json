@@ -1,4 +1,5 @@
 {
+  "BeaverKnife.ExecuteSql.VisualStudio.Commands.CancelCommand.DisplayName": "Cancel SQL Execution",
   "BeaverKnife.ExecuteSql.VisualStudio.Commands.ChangeConnectionCommand.DisplayName": "Change SQL Connection",
   "BeaverKnife.ExecuteSql.VisualStudio.Commands.CommandGroups.ExecutionMenu.DisplayName": "SQL Execution",
   "BeaverKnife.ExecuteSql.VisualStudio.Commands.ExecuteCommand.DisplayName": "Execute SQL",

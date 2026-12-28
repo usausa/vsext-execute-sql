@@ -22,6 +22,10 @@ internal sealed class SqlExecutor
 
     private readonly ConnectionList connections;
 
+    private readonly Lock sync = new();
+
+    private CancellationTokenSource? cancellation;
+
     private int isRunning;
 
     private volatile bool isWindowVisible;
@@ -38,6 +42,11 @@ internal sealed class SqlExecutor
             new AsyncCommand((_, context, _) =>
             {
                 Start(context, false);
+                return Task.CompletedTask;
+            }),
+            new AsyncCommand((_, _, _) =>
+            {
+                Cancel();
                 return Task.CompletedTask;
             }),
             new AsyncCommand((parameter, context, cancellationToken) => OpenAsync(parameter as MessageRow, context, cancellationToken)),
@@ -74,7 +83,7 @@ internal sealed class SqlExecutor
             var window = ShowResultsAsync(context, isFromEditor);
             if ((source is not null) && (target is not null) && (FindTool(target, errors) is { } tool))
             {
-                await ExecuteAsync(tool, source, target).ConfigureAwait(false);
+                await ExecuteAsync(context, tool, source, target).ConfigureAwait(false);
             }
 
             AddErrors(errors);
@@ -142,20 +151,57 @@ internal sealed class SqlExecutor
         return tool;
     }
 
-    private async Task ExecuteAsync(string tool, SqlSource source, ExecutionTarget target)
+    private async Task ExecuteAsync(IClientContext context, string tool, SqlSource source, ExecutionTarget target)
     {
+        using var canceller = new CancellationTokenSource();
+        var token = canceller.Token;
         var presenter = new ExecutionPresenter(Model, source, target.DisplayName);
-        var client = new ToolClient(tool, presenter.Receive, presenter.ConfirmAsync);
-        Model.Status = StatusText.FormatRunning(TimeSpan.Zero, target.DisplayName);
+        var client = new ToolClient(tool, presenter.Receive, (x, cancellationToken) => ConfirmPrompt.AskAsync(context, x, target.DisplayName, cancellationToken));
         var stopwatch = Stopwatch.StartNew();
         ToolOutcome outcome;
-        var timer = new Timer(_ => Model.Status = StatusText.FormatRunning(stopwatch.Elapsed, target.DisplayName), null, StatusInterval, StatusInterval);
-        await using (timer.ConfigureAwait(false))
+        ShowProgress();
+        SetCancellation(canceller);
+        try
         {
-            outcome = await client.RunAsync(target.CreateRequest(source.Text)).ConfigureAwait(false);
+            var registration = token.Register(ShowProgress);
+            await using (registration.ConfigureAwait(false))
+            {
+                var timer = new Timer(_ => ShowProgress(), null, StatusInterval, StatusInterval);
+                await using (timer.ConfigureAwait(false))
+                {
+                    outcome = await client.RunAsync(target.CreateRequest(source.Text), token).ConfigureAwait(false);
+                }
+            }
+        }
+        finally
+        {
+            SetCancellation(null);
         }
 
         presenter.Complete(outcome);
+
+        void ShowProgress() => Model.Status = StatusText.FormatRunning(stopwatch.Elapsed, target.DisplayName, token.IsCancellationRequested);
+    }
+
+    private void SetCancellation(CancellationTokenSource? value)
+    {
+        lock (sync)
+        {
+            cancellation = value;
+            Model.CancelCommand.CanExecute = value is not null;
+        }
+    }
+
+    public void Cancel()
+    {
+        lock (sync)
+        {
+            if (cancellation is { IsCancellationRequested: false })
+            {
+                Model.CancelCommand.CanExecute = false;
+                _ = cancellation.CancelAsync();
+            }
+        }
     }
 
     private void AddErrors(List<ExecutionError> errors)
