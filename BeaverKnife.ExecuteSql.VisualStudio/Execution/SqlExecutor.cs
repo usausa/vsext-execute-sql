@@ -1,5 +1,6 @@
 namespace BeaverKnife.ExecuteSql.VisualStudio.Execution;
 
+using System.ComponentModel;
 using System.Diagnostics;
 
 using BeaverKnife.ExecuteSql.VisualStudio.Documents;
@@ -31,6 +32,7 @@ internal sealed class SqlExecutor
                 return Task.CompletedTask;
             }),
             new AsyncCommand((parameter, context, cancellationToken) => OpenAsync(parameter as MessageRow, context, cancellationToken)),
+            new AsyncCommand((parameter, _, cancellationToken) => CopyAsync(parameter as TableTab, cancellationToken)),
             new AsyncCommand((parameter, context, cancellationToken) => ChangeVisibilityAsync(parameter is true, context, cancellationToken)));
     }
 
@@ -165,5 +167,23 @@ internal sealed class SqlExecutor
         var range = new TextRange(location.Line - 1, location.Column - 1, location.Line - 1, location.Column - 1);
         var options = new OpenDocumentOptions(selection: range, ensureVisible: range, activate: true);
         await context.Extensibility.Documents().OpenTextDocumentAsync(location.ToUri(), options, cancellationToken).ConfigureAwait(false);
+    }
+
+    private async Task CopyAsync(TableTab? table, CancellationToken cancellationToken)
+    {
+        if (table is null)
+        {
+            return;
+        }
+
+        try
+        {
+            await Clipboard.SetTextAsync(table.CreateText(), cancellationToken).ConfigureAwait(false);
+        }
+        catch (Win32Exception ex)
+        {
+            Model.AddMessage(new MessageRow(MessageKind.Error, $"The result could not be copied. {ex.Message}"));
+            Model.SelectMessages();
+        }
     }
 }

@@ -33,6 +33,9 @@
             <Style x:Key="ResultGrid" TargetType="DataGrid">
                 <Setter Property="AutoGenerateColumns" Value="False" />
                 <Setter Property="IsReadOnly" Value="True" />
+                <Setter Property="SelectionUnit" Value="Cell" />
+                <Setter Property="SelectionMode" Value="Extended" />
+                <Setter Property="EnableColumnVirtualization" Value="True" />
                 <Setter Property="CanUserSortColumns" Value="False" />
                 <Setter Property="CanUserReorderColumns" Value="False" />
                 <Setter Property="CanUserResizeRows" Value="False" />
@@ -69,6 +72,38 @@
                     </Setter.Value>
                 </Setter>
             </Style>
+            <DataTemplate x:Key="MessageTemplate">
+                <DataGrid x:Name="messages" Style="{StaticResource ResultGrid}" ItemsSource="{Binding Rows}" SelectionUnit="FullRow" AutomationProperties.AutomationId="Messages">
+                    <DataGrid.InputBindings>
+                        <MouseBinding Gesture="LeftDoubleClick" Command="{Binding DataContext.OpenCommand, ElementName=Root}" CommandParameter="{Binding SelectedItem, ElementName=messages}" />
+                        <KeyBinding Key="Enter" Command="{Binding DataContext.OpenCommand, ElementName=Root}" CommandParameter="{Binding SelectedItem, ElementName=messages}" />
+                    </DataGrid.InputBindings>
+                    <DataGrid.Columns>
+                        <DataGridTemplateColumn Width="24">
+                            <DataGridTemplateColumn.CellTemplate>
+                                <DataTemplate>
+                                    <vs:Image Source="{Binding Icon}" VerticalAlignment="Top" Margin="0,2,0,0" />
+                                </DataTemplate>
+                            </DataGridTemplateColumn.CellTemplate>
+                        </DataGridTemplateColumn>
+                        <DataGridTextColumn Header="Position" Binding="{Binding Position}" Width="80">
+                            <DataGridTextColumn.ElementStyle>
+                                <Style TargetType="TextBlock">
+                                    <Setter Property="Margin" Value="6,2" />
+                                </Style>
+                            </DataGridTextColumn.ElementStyle>
+                        </DataGridTextColumn>
+                        <DataGridTextColumn Header="Message" Binding="{Binding Text}" Width="*">
+                            <DataGridTextColumn.ElementStyle>
+                                <Style TargetType="TextBlock">
+                                    <Setter Property="Margin" Value="6,2" />
+                                    <Setter Property="TextWrapping" Value="Wrap" />
+                                </Style>
+                            </DataGridTextColumn.ElementStyle>
+                        </DataGridTextColumn>
+                    </DataGrid.Columns>
+                </DataGrid>
+            </DataTemplate>
         </Grid.Resources>
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
@@ -82,9 +117,27 @@
                     <TextBlock Text="Execute" Margin="4,0,0,0" />
                 </StackPanel>
             </Button>
+            <Button Command="{Binding CopyCommand}" CommandParameter="{Binding SelectedItem, ElementName=Tabs}" IsEnabled="{Binding SelectedItem.CanCopy, ElementName=Tabs, FallbackValue=False}" AutomationProperties.AutomationId="CopyAll" Padding="6,1" Margin="4,0,0,0">
+                <StackPanel Orientation="Horizontal">
+                    <vs:Image Source="KnownMonikers.Copy" />
+                    <TextBlock Text="Copy All" Margin="4,0,0,0" />
+                </StackPanel>
+            </Button>
         </StackPanel>
-        <TabControl Grid.Row="1" ItemsSource="{Binding Tabs}" ItemContainerStyle="{StaticResource ResultTabItem}"
+        <TabControl x:Name="Tabs" Grid.Row="1" ItemsSource="{Binding Tabs}" ItemContainerStyle="{StaticResource ResultTabItem}"
                     Background="Transparent" BorderThickness="0,1,0,0" BorderBrush="{DynamicResource {x:Static styles:VsBrushes.ToolWindowBorderKey}}" Padding="0">
+            <TabControl.Template>
+                <ControlTemplate TargetType="TabControl">
+                    <DockPanel KeyboardNavigation.TabNavigation="Local">
+                        <ScrollViewer DockPanel.Dock="Top" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled" Focusable="False" KeyboardNavigation.TabIndex="1">
+                            <StackPanel Orientation="Horizontal" IsItemsHost="True" KeyboardNavigation.TabNavigation="Once" />
+                        </ScrollViewer>
+                        <Border Background="{TemplateBinding Background}" BorderThickness="{TemplateBinding BorderThickness}" BorderBrush="{TemplateBinding BorderBrush}" KeyboardNavigation.TabIndex="2" KeyboardNavigation.TabNavigation="Local" KeyboardNavigation.DirectionalNavigation="Contained">
+                            <ContentPresenter x:Name="PART_SelectedContentHost" ContentSource="SelectedContent" />
+                        </Border>
+                    </DockPanel>
+                </ControlTemplate>
+            </TabControl.Template>
             <TabControl.ItemTemplate>
                 <DataTemplate>
                     <TextBlock Text="{Binding Title}" Foreground="{DynamicResource {x:Static styles:VsBrushes.ToolWindowTextKey}}" />
@@ -92,39 +145,17 @@
             </TabControl.ItemTemplate>
             <TabControl.ContentTemplate>
                 <DataTemplate>
-                    <DataGrid x:Name="messages" Style="{StaticResource ResultGrid}" ItemsSource="{Binding Rows}" SelectionUnit="FullRow" SelectionMode="Extended" AutomationProperties.AutomationId="Messages">
-                        <DataGrid.InputBindings>
-                            <MouseBinding Gesture="LeftDoubleClick" Command="{Binding DataContext.OpenCommand, ElementName=Root}" CommandParameter="{Binding SelectedItem, ElementName=messages}" />
-                            <KeyBinding Key="Enter" Command="{Binding DataContext.OpenCommand, ElementName=Root}" CommandParameter="{Binding SelectedItem, ElementName=messages}" />
-                        </DataGrid.InputBindings>
-                        <DataGrid.Columns>
-                            <DataGridTemplateColumn Width="24">
-                                <DataGridTemplateColumn.CellTemplate>
-                                    <DataTemplate>
-                                        <vs:Image Source="{Binding Icon}" VerticalAlignment="Top" Margin="0,2,0,0" />
-                                    </DataTemplate>
-                                </DataGridTemplateColumn.CellTemplate>
-                            </DataGridTemplateColumn>
-                            <DataGridTextColumn Header="Position" Binding="{Binding Position}" Width="80">
-                                <DataGridTextColumn.ElementStyle>
-                                    <Style TargetType="TextBlock">
-                                        <Setter Property="Margin" Value="6,2" />
-                                    </Style>
-                                </DataGridTextColumn.ElementStyle>
-                            </DataGridTextColumn>
-                            <DataGridTextColumn Header="Message" Binding="{Binding Text}" Width="*">
-                                <DataGridTextColumn.ElementStyle>
-                                    <Style TargetType="TextBlock">
-                                        <Setter Property="Margin" Value="6,2" />
-                                        <Setter Property="TextWrapping" Value="Wrap" />
-                                    </Style>
-                                </DataGridTextColumn.ElementStyle>
-                            </DataGridTextColumn>
-                        </DataGrid.Columns>
-                    </DataGrid>
+                    <ContentControl x:Name="content" Content="{Binding}" ContentTemplate="{Binding Layout}" Focusable="False" />
+                    <DataTemplate.Triggers>
+                        <DataTrigger Binding="{Binding Layout}" Value="{x:Null}">
+                            <Setter TargetName="content" Property="ContentTemplate" Value="{StaticResource MessageTemplate}" />
+                        </DataTrigger>
+                    </DataTemplate.Triggers>
                 </DataTemplate>
             </TabControl.ContentTemplate>
         </TabControl>
-        <TextBlock Grid.Row="2" Text="{Binding Status}" Margin="6,3" TextTrimming="CharacterEllipsis" AutomationProperties.AutomationId="Status" />
+        <Border x:Name="StatusBar" Grid.Row="2" Padding="6,2">
+            <TextBlock Text="{Binding Status}" TextTrimming="CharacterEllipsis" AutomationProperties.AutomationId="Status" />
+        </Border>
     </Grid>
 </DataTemplate>

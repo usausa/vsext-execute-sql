@@ -8,6 +8,8 @@ using BeaverKnife.ExecuteSql.VisualStudio.Execution;
 
 internal sealed class ExecutionPresenter
 {
+    private const int MaxTables = 100;
+
     private readonly ResultModel model;
 
     private readonly SqlSource source;
@@ -15,6 +17,16 @@ internal sealed class ExecutionPresenter
     private readonly string connection;
 
     private readonly List<ResultSetEndEvent> results = [];
+
+    private TableColumn[] columns = [];
+
+    private TableTab? table;
+
+    private int cutCount;
+
+    private bool isStarted;
+
+    private bool hasError;
 
     private EndEvent? completion;
 
@@ -29,8 +41,20 @@ internal sealed class ExecutionPresenter
     {
         switch (value)
         {
+            case StartEvent:
+                Restart();
+                break;
+            case ResultSetEvent resultSet:
+                columns = resultSet.Columns.Select(static x => new TableColumn(x)).ToArray();
+                table = null;
+                cutCount = 0;
+                break;
+            case RowsEvent rows:
+                cutCount += rows.Cut.Count;
+                ShowRows(rows.Rows);
+                break;
             case ResultSetEndEvent resultSetEnd:
-                results.Add(resultSetEnd);
+                CompleteTable(resultSetEnd);
                 break;
             case AffectedEvent affected:
                 Add(MessageKind.Information, String.Create(CultureInfo.InvariantCulture, $"({affected.Rows:N0} {(affected.Rows == 1 ? "row" : "rows")} affected)"));
@@ -39,12 +63,60 @@ internal sealed class ExecutionPresenter
                 Add(message.Severity == MessageSeverity.Warning ? MessageKind.Warning : MessageKind.Information, message.Text);
                 break;
             case ErrorEvent error:
+                hasError = true;
                 model.AddMessage(new MessageRow(MessageKind.Error, error.Code is null ? error.Text : $"Error {error.Code}: {error.Text}", FindLocation(error)));
                 break;
             case EndEvent end:
                 completion = end;
                 break;
         }
+    }
+
+    private void Restart()
+    {
+        if (isStarted)
+        {
+            model.Clear();
+            results.Clear();
+        }
+
+        isStarted = true;
+    }
+
+    private void ShowRows(IReadOnlyList<string?[]> rows)
+    {
+        if (table is not null)
+        {
+            table.AddRows(rows);
+        }
+        else if (results.Count < MaxTables)
+        {
+            table = new TableTab($"Result {results.Count + 1}", columns, rows);
+            model.AddTable(table);
+        }
+    }
+
+    private void CompleteTable(ResultSetEndEvent resultSetEnd)
+    {
+        if (table is null)
+        {
+            ShowRows([]);
+        }
+
+        results.Add(resultSetEnd);
+        if (table is null)
+        {
+            return;
+        }
+
+        var name = table.Title;
+        if (cutCount > 0)
+        {
+            Add(MessageKind.Warning, String.Create(CultureInfo.InvariantCulture, $"{name}: {cutCount:N0} {(cutCount == 1 ? "value was" : "values were")} cut. The maximum length is 'maxCellLength' in the configuration file."));
+        }
+
+        var completed = table;
+        completed.Change(() => completed.Title = $"{name} ({StatusText.FormatCount(resultSetEnd)})");
     }
 
     public Task<bool> ConfirmAsync(ConfirmEvent value)
@@ -55,6 +127,16 @@ internal sealed class ExecutionPresenter
 
     public void Complete(ToolOutcome outcome)
     {
+        if (results.Count > MaxTables)
+        {
+            Add(MessageKind.Warning, String.Create(CultureInfo.InvariantCulture, $"Only the first {MaxTables} results are shown. {results.Count - MaxTables:N0} more {(results.Count == MaxTables + 1 ? "result was" : "results were")} returned."));
+        }
+
+        if (hasError || (completion is null))
+        {
+            model.SelectMessages();
+        }
+
         if (completion is null)
         {
             Add(MessageKind.Error, String.Create(CultureInfo.InvariantCulture, $"The tool ended unexpectedly with exit code {outcome.ExitCode}.{Environment.NewLine}{outcome.ErrorOutput}").TrimEnd());

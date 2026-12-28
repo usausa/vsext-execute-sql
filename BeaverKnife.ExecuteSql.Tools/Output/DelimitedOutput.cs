@@ -1,27 +1,21 @@
 namespace BeaverKnife.ExecuteSql.Tools.Output;
 
-using System.Buffers;
-
 using BeaverKnife.ExecuteSql.Core.Protocol;
+using BeaverKnife.ExecuteSql.Core.Text;
 
 internal sealed class DelimitedOutput : IExecutionOutput
 {
-    private const char Quote = '"';
-
     private readonly TextWriter writer;
 
     private readonly MessageWriter messages;
 
-    private readonly char delimiter;
-
-    private readonly SearchValues<char> specialCharacters;
+    private readonly DelimitedWriter rows;
 
     public DelimitedOutput(TextWriter writer, MessageWriter messages, char delimiter)
     {
         this.writer = writer;
         this.messages = messages;
-        this.delimiter = delimiter;
-        specialCharacters = SearchValues.Create(delimiter, Quote, '\r', '\n');
+        rows = new DelimitedWriter(writer, delimiter);
     }
 
     public void Dispose()
@@ -36,10 +30,10 @@ internal sealed class DelimitedOutput : IExecutionOutput
             case ResultSetEvent resultSet:
                 WriteNames(resultSet);
                 break;
-            case RowsEvent rows:
-                foreach (var row in rows.Rows)
+            case RowsEvent x:
+                foreach (var row in x.Rows)
                 {
-                    WriteRow(row);
+                    rows.WriteRow(row);
                 }
 
                 break;
@@ -58,34 +52,6 @@ internal sealed class DelimitedOutput : IExecutionOutput
             writer.WriteLine();
         }
 
-        WriteRow(resultSet.Columns.Select(static x => x.Name).ToArray());
-    }
-
-    private void WriteRow(string?[] values)
-    {
-        for (var i = 0; i < values.Length; i++)
-        {
-            if (i > 0)
-            {
-                writer.Write(delimiter);
-            }
-
-            WriteValue(values[i]);
-        }
-
-        writer.WriteLine();
-    }
-
-    private void WriteValue(string? value)
-    {
-        if ((value is null) || ((value.Length > 0) && !value.AsSpan().ContainsAny(specialCharacters)))
-        {
-            writer.Write(value);
-            return;
-        }
-
-        writer.Write(Quote);
-        writer.Write(value.Replace("\"", "\"\"", StringComparison.Ordinal));
-        writer.Write(Quote);
+        rows.WriteRow(resultSet.Columns.Select(static x => x.Name).ToArray());
     }
 }

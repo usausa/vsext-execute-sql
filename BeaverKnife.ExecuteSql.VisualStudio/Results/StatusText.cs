@@ -41,6 +41,13 @@ internal static class StatusText
         return results.All(static x => x.Total == x.Rows) ? text : $"{text} (incomplete)";
     }
 
+    public static string FormatCount(ResultSetEndEvent resultSetEnd) => resultSetEnd.Total switch
+    {
+        null => String.Create(CultureInfo.InvariantCulture, $"{resultSetEnd.Rows:N0}+"),
+        { } total when total != resultSetEnd.Rows => String.Create(CultureInfo.InvariantCulture, $"{resultSetEnd.Rows:N0} of {total:N0}"),
+        _ => String.Create(CultureInfo.InvariantCulture, $"{resultSetEnd.Rows:N0}")
+    };
+
     private static string FormatElapsed(double milliseconds) => milliseconds < 1000
         ? String.Create(CultureInfo.InvariantCulture, $"{milliseconds:F0} ms")
         : String.Create(CultureInfo.InvariantCulture, $"{milliseconds / 1000:N1} s");

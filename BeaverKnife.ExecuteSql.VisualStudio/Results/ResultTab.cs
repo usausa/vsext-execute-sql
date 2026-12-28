@@ -23,6 +23,12 @@ internal abstract class ResultTab : NotifyPropertyChangedObject
     public bool IsSelected { get; set => SetProperty(ref field, value); }
 
     [DataMember]
+    public virtual XamlFragment? Layout => null;
+
+    [DataMember]
+    public virtual bool CanCopy => false;
+
+    [DataMember]
     public bool IsReady
     {
         get => pendingChanges is null;
@@ -32,6 +38,22 @@ internal abstract class ResultTab : NotifyPropertyChangedObject
             {
                 ApplyPendingChanges();
             }
+        }
+    }
+
+    public void NotifySelected()
+    {
+        if (IsSelected)
+        {
+            RaiseNotifyPropertyChangedEvent(nameof(IsSelected));
+        }
+    }
+
+    protected void Read(Action read)
+    {
+        lock (sync)
+        {
+            read();
         }
     }
 

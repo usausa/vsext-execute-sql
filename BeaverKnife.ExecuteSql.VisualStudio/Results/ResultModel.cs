@@ -9,10 +9,11 @@ internal sealed class ResultModel : NotifyPropertyChangedObject
 {
     private readonly MessageTab messages = new();
 
-    public ResultModel(AsyncCommand executeCommand, AsyncCommand openCommand, AsyncCommand visibilityCommand)
+    public ResultModel(AsyncCommand executeCommand, AsyncCommand openCommand, AsyncCommand copyCommand, AsyncCommand visibilityCommand)
     {
         ExecuteCommand = executeCommand;
         OpenCommand = openCommand;
+        CopyCommand = copyCommand;
         VisibilityCommand = visibilityCommand;
         Tabs = [messages];
     }
@@ -22,6 +23,9 @@ internal sealed class ResultModel : NotifyPropertyChangedObject
 
     [DataMember]
     public AsyncCommand OpenCommand { get; }
+
+    [DataMember]
+    public AsyncCommand CopyCommand { get; }
 
     [DataMember]
     public AsyncCommand VisibilityCommand { get; }
@@ -34,9 +38,35 @@ internal sealed class ResultModel : NotifyPropertyChangedObject
 
     public IReadOnlyList<MessageRow> Messages => messages.Rows;
 
+    public IEnumerable<TableTab> Tables => Tabs.OfType<TableTab>();
+
     public void Clear()
     {
+        SelectMessages();
+        Tabs.RemoveRange(0, Tabs.Count - 1);
         messages.Change(messages.Rows.Clear);
+    }
+
+    public void SelectMessages()
+    {
+        foreach (var tab in Tabs)
+        {
+            tab.IsSelected = tab == messages;
+        }
+
+        messages.Change(messages.NotifySelected);
+    }
+
+    public void AddTable(TableTab table)
+    {
+        if (Tabs.Count == 1)
+        {
+            messages.IsSelected = false;
+            table.IsSelected = true;
+            table.Change(table.NotifySelected);
+        }
+
+        Tabs.Insert(Tabs.Count - 1, table);
     }
 
     public void AddMessage(MessageRow row)
