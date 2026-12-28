@@ -205,6 +205,44 @@ public sealed class ExecutionPresenterTests
         Assert.Equal([(MessageKind.Error, $"The tool ended unexpectedly with exit code -5.{Environment.NewLine}detail")], model.Messages.Select(static x => (x.Kind, x.Text)));
     }
 
+    [Theory]
+    [InlineData(null, true)]
+    [InlineData(ProtocolVersion.Current - 1, true)]
+    [InlineData(ProtocolVersion.Current, true)]
+    [InlineData(ProtocolVersion.Current + 1, false)]
+    public void RejectionIsShown(int? protocol, bool isUpdateRequired)
+    {
+        presenter.Receive(new ErrorEvent(ErrorEvent.ProtocolCode, "Unknown key 'a'.") { Protocol = protocol });
+        Complete(ExecutionStatus.Error);
+
+        Assert.Equal(isUpdateRequired, presenter.IsUpdateRequired);
+        Assert.Equal(
+            [
+                "The tool did not accept the request. Nothing was executed. Unknown key 'a'.",
+                .. isUpdateRequired ? Array.Empty<string>() : ["The tool is newer than the extension. Update the extension."]
+            ],
+            model.Messages.Select(static x => x.Text));
+        Assert.Equal("Failed  |  1 ms  |  dev: app.db", model.Status);
+    }
+
+    [Fact]
+    public void OtherErrorDoesNotRequireUpdate()
+    {
+        presenter.Receive(new ErrorEvent("14", "text"));
+
+        Assert.False(presenter.IsUpdateRequired);
+    }
+
+    [Fact]
+    public void ClearHidesSetup()
+    {
+        model.SetupTitle = "Install";
+
+        model.Clear();
+
+        Assert.Empty(model.SetupTitle);
+    }
+
     [Fact]
     public void TerminationIsShown()
     {

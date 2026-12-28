@@ -33,7 +33,7 @@ internal sealed class ToolClient
         process.StartInfo = CreateStartInfo(path);
         process.Start();
         using var limit = new CancellationTokenSource();
-        var termination = limit.Token.Register(() => Terminate(process));
+        var termination = limit.Token.Register(process.Terminate);
         await using (termination.ConfigureAwait(false))
         {
             var registration = cancellationToken.Register(() => limit.CancelAfter(StopTimeout));
@@ -69,17 +69,6 @@ internal sealed class ToolClient
         }
 
         return info;
-    }
-
-    private static void Terminate(Process process)
-    {
-        try
-        {
-            process.Kill(true);
-        }
-        catch (AggregateException)
-        {
-        }
     }
 
     private async Task<ToolOutcome> ExecuteAsync(Process process, ExecuteRequest request, CancellationToken cancellationToken)

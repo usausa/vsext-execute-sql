@@ -11,12 +11,13 @@ internal sealed class ResultModel : NotifyPropertyChangedObject
 {
     private readonly MessageTab messages = new();
 
-    public ResultModel(ConnectionList connections, AsyncCommand executeCommand, AsyncCommand cancelCommand, AsyncCommand openCommand, AsyncCommand copyCommand, AsyncCommand visibilityCommand)
+    public ResultModel(ConnectionList connections, AsyncCommand executeCommand, AsyncCommand cancelCommand, AsyncCommand setupCommand, AsyncCommand openCommand, AsyncCommand copyCommand, AsyncCommand visibilityCommand)
     {
         Connections = connections;
         ExecuteCommand = executeCommand;
         CancelCommand = cancelCommand;
         CancelCommand.CanExecute = false;
+        SetupCommand = setupCommand;
         OpenCommand = openCommand;
         CopyCommand = copyCommand;
         VisibilityCommand = visibilityCommand;
@@ -33,6 +34,9 @@ internal sealed class ResultModel : NotifyPropertyChangedObject
     public AsyncCommand CancelCommand { get; }
 
     [DataMember]
+    public AsyncCommand SetupCommand { get; }
+
+    [DataMember]
     public AsyncCommand OpenCommand { get; }
 
     [DataMember]
@@ -47,12 +51,16 @@ internal sealed class ResultModel : NotifyPropertyChangedObject
     [DataMember]
     public string Status { get; set => SetProperty(ref field, value); } = "Ready";
 
+    [DataMember]
+    public string SetupTitle { get; set => SetProperty(ref field, value); } = string.Empty;
+
     public IReadOnlyList<MessageRow> Messages => messages.Rows;
 
     public IEnumerable<TableTab> Tables => Tabs.OfType<TableTab>();
 
     public void Clear()
     {
+        SetupTitle = string.Empty;
         SelectMessages();
         Tabs.RemoveRange(0, Tabs.Count - 1);
         messages.Change(messages.Rows.Clear);

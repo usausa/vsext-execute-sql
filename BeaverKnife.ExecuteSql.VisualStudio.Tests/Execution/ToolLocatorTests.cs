@@ -20,6 +20,13 @@ public sealed class ToolLocatorTests : IDisposable
     }
 
     [Fact]
+    public void GlobalToolsAreUsedWithoutFolder()
+    {
+        Assert.Equal(Environment.ExpandEnvironmentVariables(@"%USERPROFILE%\.dotnet\tools"), ToolLocator.GetDirectory(string.Empty));
+        Assert.Equal(directory.Path, ToolLocator.GetDirectory(directory.Path));
+    }
+
+    [Fact]
     public void MissingToolIsNull()
     {
         Assert.Null(ToolLocator.Find(directory.Path, "tool"));

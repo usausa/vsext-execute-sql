@@ -37,6 +37,8 @@ internal sealed class ExecutionPresenter
         this.connection = connection;
     }
 
+    public bool IsUpdateRequired { get; private set; }
+
     public void Receive(ExecutionEvent value)
     {
         switch (value)
@@ -61,6 +63,9 @@ internal sealed class ExecutionPresenter
                 break;
             case MessageEvent message:
                 Add(message.Severity == MessageSeverity.Warning ? MessageKind.Warning : MessageKind.Information, message.Text);
+                break;
+            case ErrorEvent { Code: ErrorEvent.ProtocolCode } error:
+                ShowRejection(error);
                 break;
             case ErrorEvent error:
                 hasError = true;
@@ -117,6 +122,17 @@ internal sealed class ExecutionPresenter
 
         var completed = table;
         completed.Change(() => completed.Title = $"{name} ({StatusText.FormatCount(resultSetEnd)})");
+    }
+
+    private void ShowRejection(ErrorEvent error)
+    {
+        hasError = true;
+        IsUpdateRequired = error.Protocol is not > ProtocolVersion.Current;
+        Add(MessageKind.Error, $"The tool did not accept the request. Nothing was executed. {error.Text}");
+        if (!IsUpdateRequired)
+        {
+            Add(MessageKind.Information, "The tool is newer than the extension. Update the extension.");
+        }
     }
 
     public void Complete(ToolOutcome outcome)

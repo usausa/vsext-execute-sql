@@ -3,5 +3,8 @@
   "BeaverKnife.ExecuteSql.VisualStudio.Commands.ChangeConnectionCommand.DisplayName": "Change SQL Connection",
   "BeaverKnife.ExecuteSql.VisualStudio.Commands.CommandGroups.ExecutionMenu.DisplayName": "SQL Execution",
   "BeaverKnife.ExecuteSql.VisualStudio.Commands.ExecuteCommand.DisplayName": "Execute SQL",
-  "BeaverKnife.ExecuteSql.VisualStudio.Commands.ShowResultsCommand.DisplayName": "SQL Results"
+  "BeaverKnife.ExecuteSql.VisualStudio.Commands.ShowResultsCommand.DisplayName": "SQL Results",
+  "BeaverKnife.ExecuteSql.VisualStudio.Settings.Category.DisplayName": "Execute SQL",
+  "BeaverKnife.ExecuteSql.VisualStudio.Settings.ToolFolder.Description": "The folder of the tools. If empty, '%USERPROFILE%\\.dotnet\\tools' is used.",
+  "BeaverKnife.ExecuteSql.VisualStudio.Settings.ToolFolder.DisplayName": "Tool folder"
 }

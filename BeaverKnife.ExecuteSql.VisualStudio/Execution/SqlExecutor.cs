@@ -7,6 +7,7 @@ using BeaverKnife.ExecuteSql.Core.Configuration;
 using BeaverKnife.ExecuteSql.VisualStudio.Connections;
 using BeaverKnife.ExecuteSql.VisualStudio.Documents;
 using BeaverKnife.ExecuteSql.VisualStudio.Results;
+using BeaverKnife.ExecuteSql.VisualStudio.Settings;
 
 using Microsoft.VisualStudio.Extensibility;
 using Microsoft.VisualStudio.Extensibility.UI;
@@ -22,9 +23,13 @@ internal sealed class SqlExecutor
 
     private readonly ConnectionList connections;
 
+    private readonly ToolInstaller installer = new();
+
     private readonly Lock sync = new();
 
     private CancellationTokenSource? cancellation;
+
+    private volatile ToolSetup? setup;
 
     private int isRunning;
 
@@ -49,6 +54,11 @@ internal sealed class SqlExecutor
                 Cancel();
                 return Task.CompletedTask;
             }),
+            new AsyncCommand((_, context, _) =>
+            {
+                Start(context, false, setup);
+                return Task.CompletedTask;
+            }),
             new AsyncCommand((parameter, context, cancellationToken) => OpenAsync(parameter as MessageRow, context, cancellationToken)),
             new AsyncCommand((parameter, _, cancellationToken) => CopyAsync(parameter as TableTab, cancellationToken)),
             new AsyncCommand((parameter, context, cancellationToken) => ChangeVisibilityAsync(parameter is true, context, cancellationToken)));
@@ -56,7 +66,7 @@ internal sealed class SqlExecutor
 
     public ResultModel Model { get; }
 
-    public void Start(IClientContext context, bool isFromEditor)
+    public void Start(IClientContext context, bool isFromEditor, ToolSetup? requestedSetup = null)
     {
         if (Interlocked.Exchange(ref isRunning, 1) != 0)
         {
@@ -64,10 +74,10 @@ internal sealed class SqlExecutor
             return;
         }
 
-        _ = ExecuteAsync(context, isFromEditor);
+        _ = ExecuteAsync(context, isFromEditor, requestedSetup);
     }
 
-    private async Task ExecuteAsync(IClientContext context, bool isFromEditor)
+    private async Task ExecuteAsync(IClientContext context, bool isFromEditor, ToolSetup? requestedSetup)
     {
         try
         {
@@ -81,9 +91,9 @@ internal sealed class SqlExecutor
 
             Model.Clear();
             var window = ShowResultsAsync(context, isFromEditor);
-            if ((source is not null) && (target is not null) && (FindTool(target, errors) is { } tool))
+            if ((source is not null) && (target is not null))
             {
-                await ExecuteAsync(context, tool, source, target).ConfigureAwait(false);
+                await ExecuteAsync(context, source, target, requestedSetup).ConfigureAwait(false);
             }
 
             AddErrors(errors);
@@ -140,25 +150,79 @@ internal sealed class SqlExecutor
         return connection;
     }
 
-    private static string? FindTool(ExecutionTarget target, List<ExecutionError> errors)
+    private async Task ExecuteAsync(IClientContext context, SqlSource source, ExecutionTarget target, ToolSetup? requestedSetup)
     {
-        var tool = ToolLocator.Find(ToolLocator.DefaultDirectory, target.Provider.CommandName);
+        var folder = await context.Extensibility.Settings().ReadEffectiveValueAsync(ExecuteSqlSettings.ToolFolder, CancellationToken.None).ConfigureAwait(false);
+        var newSetup = new ToolSetup(target.Provider, folder.ValueOrDefault(string.Empty), false);
+        if (await PrepareToolAsync(newSetup, requestedSetup).ConfigureAwait(false) is not { } tool)
+        {
+            return;
+        }
+
+        var presenter = new ExecutionPresenter(Model, source, target.DisplayName);
+        var client = new ToolClient(tool, presenter.Receive, (x, cancellationToken) => ConfirmPrompt.AskAsync(context, x, target.DisplayName, cancellationToken));
+        presenter.Complete(await RunAsync(x => client.RunAsync(target.CreateRequest(source.Text), x), "Executing", target.DisplayName).ConfigureAwait(false));
+        if (presenter.IsUpdateRequired)
+        {
+            OfferSetup(newSetup with { IsUpdate = true });
+        }
+    }
+
+    private async Task<string?> PrepareToolAsync(ToolSetup newSetup, ToolSetup? requestedSetup)
+    {
+        var tool = ToolLocator.Find(newSetup.Folder, newSetup.Provider.CommandName);
+        if ((requestedSetup?.Provider == newSetup.Provider) && ((tool is null) || requestedSetup.IsUpdate))
+        {
+            if (!await SetUpAsync(newSetup with { IsUpdate = tool is not null }).ConfigureAwait(false))
+            {
+                return null;
+            }
+
+            tool = ToolLocator.Find(newSetup.Folder, newSetup.Provider.CommandName);
+        }
+
         if (tool is null)
         {
-            errors.Add(new ExecutionError($"'{target.Provider.CommandName}' was not found in '{ToolLocator.DefaultDirectory}'."));
+            AddErrors([new ExecutionError($"'{newSetup.Provider.CommandName}' was not found in '{ToolLocator.GetDirectory(newSetup.Folder)}'.")]);
+            OfferSetup(newSetup);
         }
 
         return tool;
     }
 
-    private async Task ExecuteAsync(IClientContext context, string tool, SqlSource source, ExecutionTarget target)
+    private async Task<bool> SetUpAsync(ToolSetup value)
+    {
+        try
+        {
+            if (await RunAsync(x => installer.RunAsync(value, x), value.Progress, value.Provider.PackageId).ConfigureAwait(false) is not { } error)
+            {
+                Model.AddMessage(new MessageRow(MessageKind.Information, value.Result));
+                return true;
+            }
+
+            AddErrors([new ExecutionError(error)]);
+        }
+        catch (OperationCanceledException)
+        {
+            Model.Status = StatusText.FormatTermination(value.Provider.PackageId);
+        }
+
+        OfferSetup(value);
+        return false;
+    }
+
+    private void OfferSetup(ToolSetup value)
+    {
+        setup = value;
+        Model.AddMessage(new MessageRow(MessageKind.Information, $"Select '{value.Title}' to run '{value.CommandLine}'."));
+        Model.SetupTitle = value.Title;
+    }
+
+    private async Task<T> RunAsync<T>(Func<CancellationToken, Task<T>> action, string progress, string target)
     {
         using var canceller = new CancellationTokenSource();
         var token = canceller.Token;
-        var presenter = new ExecutionPresenter(Model, source, target.DisplayName);
-        var client = new ToolClient(tool, presenter.Receive, (x, cancellationToken) => ConfirmPrompt.AskAsync(context, x, target.DisplayName, cancellationToken));
         var stopwatch = Stopwatch.StartNew();
-        ToolOutcome outcome;
         ShowProgress();
         SetCancellation(canceller);
         try
@@ -169,7 +233,7 @@ internal sealed class SqlExecutor
                 var timer = new Timer(_ => ShowProgress(), null, StatusInterval, StatusInterval);
                 await using (timer.ConfigureAwait(false))
                 {
-                    outcome = await client.RunAsync(target.CreateRequest(source.Text), token).ConfigureAwait(false);
+                    return await action(token).ConfigureAwait(false);
                 }
             }
         }
@@ -178,9 +242,7 @@ internal sealed class SqlExecutor
             SetCancellation(null);
         }
 
-        presenter.Complete(outcome);
-
-        void ShowProgress() => Model.Status = StatusText.FormatRunning(stopwatch.Elapsed, target.DisplayName, token.IsCancellationRequested);
+        void ShowProgress() => Model.Status = StatusText.FormatRunning(progress, stopwatch.Elapsed, target, token.IsCancellationRequested);
     }
 
     private void SetCancellation(CancellationTokenSource? value)
