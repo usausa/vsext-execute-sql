@@ -198,6 +198,7 @@ public sealed class ExecutionRunnerTests
         Assert.Equal(0, result.ExitCode);
         Assert.IsType<StartEvent>(result.Events[0]);
         Assert.Equal(4, engine.Calls.Count);
+        Assert.Equal(confirm == ConfirmMode.Changes, engine.Calls[0].EndsWith(" read-only", StringComparison.Ordinal));
     }
 
     [Theory]
@@ -231,6 +232,47 @@ public sealed class ExecutionRunnerTests
         Assert.Equal(statements, value.Statements);
         Assert.Single(result.Events.OfType<ConfirmEvent>());
         Assert.IsType<StartEvent>(result.Events[1]);
+        Assert.Equal("open x 1", engine.Calls[0]);
+    }
+
+    [Theory]
+    [InlineData(true, 0)]
+    [InlineData(false, 130)]
+    public async Task RefusedChangeIsConfirmedAfterConnectionIsClosed(bool isConfirmed, int exitCode)
+    {
+        string[] first = ["open x 1 read-only", "execute query;", "execute b;", "execute hidden;", "close"];
+        string[] second = ["open x 1", "execute query;", "execute b;", "execute hidden;", "execute a;", "rollback", "close"];
+        var input = new RequestInput();
+        var asked = new List<string>();
+        FakeEngine? engine = null;
+        engine = new FakeEngine
+        {
+            HasTransaction = true,
+            Execute = (unit, _) => (unit.Keyword == "B") && (engine!.Calls.Count == 3) ? Task.FromException(new InvalidOperationException("failed")) : Task.CompletedTask
+        };
+
+        var result = await RequestClient.RunAsync(
+            engine,
+            RequestClient.CreateRequest("query; b; hidden; a;", "x", confirm: ConfirmMode.Changes, continueOnError: true),
+            input,
+            x =>
+            {
+                if (x.Contains("\"confirm\"", StringComparison.Ordinal))
+                {
+                    asked.AddRange(engine.Calls);
+                    _ = input.WriteAsync($$"""{"id":7,"confirm":{{(isConfirmed ? "true" : "false")}}}""" + "\n");
+                }
+            });
+
+        Assert.Equal(exitCode, result.ExitCode);
+        Assert.Equal(first, asked);
+        Assert.Equal(isConfirmed ? [.. first, .. second] : first, engine.Calls);
+        var value = Assert.Single(result.Events.OfType<ConfirmEvent>());
+        Assert.Equal((7, ConfirmReason.Refused, "x", "main"), (value.Id, value.Reason, value.DataSource, value.Database));
+        Assert.Equal(["HIDDEN"], value.Statements);
+        Assert.Equal(isConfirmed ? 2 : 1, result.Events.OfType<StartEvent>().Count());
+        Assert.All(result.Events.OfType<ResultSetEvent>(), static x => Assert.Equal(0, x.Index));
+        Assert.Equal(isConfirmed ? 1 : 0, result.Events.OfType<MessageEvent>().Count());
     }
 
     [Theory]

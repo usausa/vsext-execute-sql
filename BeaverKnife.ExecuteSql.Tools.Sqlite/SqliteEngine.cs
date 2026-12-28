@@ -47,7 +47,7 @@ internal sealed class SqliteEngine : IDatabaseEngine
 
     public DatabaseTarget GetTarget(string connectionString) => new(ConnectionStringReader.Read<SqliteConnectionStringBuilder>(connectionString).DataSource, null);
 
-    public async Task<IDatabaseSession> OpenAsync(string connectionString, IReadOnlyList<ExecutionUnit> units, int commandTimeout, CancellationToken cancellationToken)
+    public async Task<IDatabaseSession> OpenAsync(string connectionString, IReadOnlyList<ExecutionUnit> units, bool isReadOnly, int commandTimeout, CancellationToken cancellationToken)
     {
         var builder = ConnectionStringReader.Read<SqliteConnectionStringBuilder>(connectionString);
         builder.Pooling = false;

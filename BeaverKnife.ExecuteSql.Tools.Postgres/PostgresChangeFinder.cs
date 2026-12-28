@@ -23,7 +23,7 @@ internal static class PostgresChangeFinder
 
         var changes = new List<StatementChange>();
         var main = StatementReader.FindMain(text, tokens, start);
-        if (!ReadKeywords.Contains(GetText(text, tokens[main])) || PostgresTokens.IsWord(text, tokens, main + 1, "PREPARED"))
+        if (!ReadKeywords.Contains(GetText(text, tokens[main])) || PostgresTokens.IsWord(text, tokens, main + 1, "PREPARED") || AllowsChanges(text, tokens, main))
         {
             changes.Add(CreateChange(text, tokens, main));
         }
@@ -85,6 +85,13 @@ internal static class PostgresChangeFinder
 
     private static bool IsAnalyze(string text, List<SqlToken> tokens, int index) =>
         PostgresTokens.IsWord(text, tokens, index, "ANALYZE") || PostgresTokens.IsWord(text, tokens, index, "ANALYSE");
+
+    private static bool AllowsChanges(string text, List<SqlToken> tokens, int main) => GetText(text, tokens[main]) switch
+    {
+        "SHOW" => false,
+        "BEGIN" or "START" or "SET" when Enumerable.Range(main, tokens.Count - main).Any(x => PostgresTokens.IsWord(text, tokens, x, "READ") && PostgresTokens.IsWord(text, tokens, x + 1, "WRITE")) => true,
+        _ => text.Contains("transaction_read_only", StringComparison.OrdinalIgnoreCase)
+    };
 
     private static StatementChange? FindPart(string text, List<SqlToken> tokens, int index) => GetText(text, tokens[index]) switch
     {

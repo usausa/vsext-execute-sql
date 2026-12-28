@@ -22,13 +22,13 @@ internal sealed class ConfirmPrompt
         var statements = String.Join(", ", value.Statements);
         if (!environment.IsTerminal)
         {
-            throw new NotSupportedException($"{statements} on '{connectionName}' must be confirmed, but there is no terminal. Use '--yes' to execute without confirmation. Nothing was executed.");
+            throw new NotSupportedException($"{statements} on '{connectionName}' must be confirmed, but there is no terminal. Use '--yes' to execute without confirmation. Nothing was changed.");
         }
 
         await writer.WriteLineAsync($"{statements} will be executed on '{connectionName}' ({FormatTarget(value)}).").ConfigureAwait(false);
-        if (value.Reason == ConfirmReason.WithoutWhere)
+        if (value.Reason.GetDescription() is { } description)
         {
-            await writer.WriteLineAsync("There is an UPDATE or DELETE without WHERE.").ConfigureAwait(false);
+            await writer.WriteLineAsync(description).ConfigureAwait(false);
         }
 
         return await ReadAnswerAsync(new InputLineReader(environment.OpenInput()), cancellationToken).ConfigureAwait(false);

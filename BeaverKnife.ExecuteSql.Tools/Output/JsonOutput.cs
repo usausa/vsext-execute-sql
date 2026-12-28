@@ -25,6 +25,8 @@ internal sealed class JsonOutput : IExecutionOutput
         json.WriteStartObject();
     }
 
+    public bool CanRestart { get; private set; } = true;
+
     public void Dispose()
     {
         json.Dispose();
@@ -35,12 +37,18 @@ internal sealed class JsonOutput : IExecutionOutput
     {
         switch (value)
         {
+            case StartEvent when isStarted:
+                affected.Clear();
+                messages.Clear();
+                errors.Clear();
+                break;
             case StartEvent start:
                 json.WriteString("server", start.Server);
                 json.WriteStartArray("results");
                 isStarted = true;
                 break;
             case ResultSetEvent resultSet:
+                CanRestart = false;
                 json.WriteStartObject();
                 EventWriter.WriteColumns(json, resultSet.Columns);
                 json.WriteStartArray("rows");

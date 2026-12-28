@@ -15,6 +15,8 @@ internal sealed class NdjsonOutput : IExecutionOutput
         this.stream = stream;
     }
 
+    public bool CanRestart => true;
+
     public void Dispose()
     {
         stream.Dispose();

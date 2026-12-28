@@ -14,7 +14,8 @@ internal static class ProtocolNames
 
     public static NameTable<ConfirmReason> ConfirmReasons { get; } = new(
         ("withoutWhere", ConfirmReason.WithoutWhere),
-        ("changes", ConfirmReason.Changes));
+        ("changes", ConfirmReason.Changes),
+        ("refused", ConfirmReason.Refused));
 
     public static NameTable<ColumnKind> ColumnKinds { get; } = new(
         ("text", ColumnKind.Text),

@@ -24,7 +24,7 @@ internal sealed class SqlServerEngine : IDatabaseEngine
         return new DatabaseTarget(builder.DataSource, String.IsNullOrEmpty(builder.InitialCatalog) ? null : builder.InitialCatalog);
     }
 
-    public async Task<IDatabaseSession> OpenAsync(string connectionString, IReadOnlyList<ExecutionUnit> units, int commandTimeout, CancellationToken cancellationToken)
+    public async Task<IDatabaseSession> OpenAsync(string connectionString, IReadOnlyList<ExecutionUnit> units, bool isReadOnly, int commandTimeout, CancellationToken cancellationToken)
     {
         var builder = ConnectionStringReader.Read<SqlConnectionStringBuilder>(connectionString);
         builder.Pooling = false;

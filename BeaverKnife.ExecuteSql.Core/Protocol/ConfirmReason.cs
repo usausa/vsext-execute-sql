@@ -3,5 +3,6 @@ namespace BeaverKnife.ExecuteSql.Core.Protocol;
 public enum ConfirmReason
 {
     WithoutWhere,
-    Changes
+    Changes,
+    Refused
 }

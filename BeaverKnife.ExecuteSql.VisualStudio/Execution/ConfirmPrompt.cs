@@ -14,7 +14,7 @@ internal static class ConfirmPrompt
     internal static string CreateMessage(ConfirmEvent value, string connection)
     {
         var text = $"{String.Join(", ", value.Statements)} will be executed on '{connection}'.";
-        return value.Reason == ConfirmReason.WithoutWhere ? $"{text}{Environment.NewLine}There is an UPDATE or DELETE without WHERE." : text;
+        return value.Reason.GetDescription() is { } description ? $"{text}{Environment.NewLine}{description}" : text;
     }
 
     internal static PromptOptions<bool> CreateOptions()

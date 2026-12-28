@@ -20,6 +20,8 @@ internal sealed class TableOutput : IExecutionOutput
         this.messages = messages;
     }
 
+    public bool CanRestart { get; private set; } = true;
+
     public void Dispose()
     {
         writer.Dispose();
@@ -30,6 +32,7 @@ internal sealed class TableOutput : IExecutionOutput
         switch (value)
         {
             case ResultSetEvent resultSet:
+                CanRestart = false;
                 columns = resultSet.Columns.Select(static x => new TableColumn(x)).ToArray();
                 positions = new int[columns.Length];
                 break;

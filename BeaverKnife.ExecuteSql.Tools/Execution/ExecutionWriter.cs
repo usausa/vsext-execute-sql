@@ -44,7 +44,18 @@ public sealed class ExecutionWriter : IAsyncDisposable
 
     public bool HasErrors { get; private set; }
 
+    internal bool CanRestart => output.CanRestart;
+
     public ValueTask DisposeAsync() => timer.DisposeAsync();
+
+    internal void Restart()
+    {
+        lock (sync)
+        {
+            resultCount = 0;
+            HasErrors = false;
+        }
+    }
 
     public void Write(ExecutionEvent value)
     {

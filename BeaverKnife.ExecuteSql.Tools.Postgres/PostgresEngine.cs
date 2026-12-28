@@ -26,17 +26,23 @@ internal sealed class PostgresEngine : IDatabaseEngine
         return new DatabaseTarget(GetAddress(builder), String.IsNullOrEmpty(builder.Database) ? null : builder.Database);
     }
 
-    public async Task<IDatabaseSession> OpenAsync(string connectionString, IReadOnlyList<ExecutionUnit> units, int commandTimeout, CancellationToken cancellationToken)
+    public async Task<IDatabaseSession> OpenAsync(string connectionString, IReadOnlyList<ExecutionUnit> units, bool isReadOnly, int commandTimeout, CancellationToken cancellationToken)
     {
         AppContext.SetSwitch(RewritingSwitch, false);
         var builder = ReadConnectionString(connectionString);
         builder.Pooling = false;
         builder.IncludeErrorDetail = true;
+        if (isReadOnly)
+        {
+            builder.Options = $"{builder.Options ?? Environment.GetEnvironmentVariable("PGOPTIONS")} -c default_transaction_read_only=on";
+        }
+
         var dataSource = new NpgsqlSlimDataSourceBuilder(builder.ConnectionString).EnableTransportSecurity().EnableIntegratedSecurity().Build();
         var connection = dataSource.CreateConnection();
         try
         {
             await connection.OpenAsync(cancellationToken).ConfigureAwait(false);
+            await SetConnectionCheckAsync(connection, cancellationToken).ConfigureAwait(false);
         }
         catch (NpgsqlException ex)
         {
@@ -47,7 +53,22 @@ internal sealed class PostgresEngine : IDatabaseEngine
             throw ex is PostgresException error ? new ConnectionException(error.SqlState, $"{text} {error.MessageText}", null) : new ConnectionException(null, text, ex);
         }
 
-        return new PostgresSession(dataSource, connection, commandTimeout);
+        return new PostgresSession(dataSource, connection, isReadOnly, commandTimeout);
+    }
+
+    private static async Task SetConnectionCheckAsync(NpgsqlConnection connection, CancellationToken cancellationToken)
+    {
+        var command = connection.CreateCommand();
+        await using var commandScope = command.ConfigureAwait(false);
+        command.CommandText = "SET client_connection_check_interval = 500";
+        try
+        {
+            await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+        }
+        catch (PostgresException)
+        {
+            return;
+        }
     }
 
     private static NpgsqlConnectionStringBuilder ReadConnectionString(string connectionString)

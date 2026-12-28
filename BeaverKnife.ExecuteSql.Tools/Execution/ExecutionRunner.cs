@@ -69,17 +69,31 @@ internal sealed class ExecutionRunner
             return ExecutionOutcome.Succeeded;
         }
 
-        if ((CreateConfirm(request, units) is { } value) && !await confirm(value, cancellationToken).ConfigureAwait(false))
+        var confirmation = CreateConfirm(request, units);
+        if ((confirmation is not null) && !await confirm(confirmation, cancellationToken).ConfigureAwait(false))
         {
             return ExecutionOutcome.Canceled;
         }
 
         changeDirectory(request.BaseDirectory);
-        var session = await engine.OpenAsync(request.ConnectionString, units, request.CommandTimeout, cancellationToken).ConfigureAwait(false);
-        await using var sessionScope = session.ConfigureAwait(false);
-        writer.Write(new StartEvent(request.Id, ProtocolVersion.Current, toolVersion, session.Server));
-        watch.Restart();
-        await ExecuteUnitsAsync(session, units, request.ContinueOnError, writer, cancellationToken).ConfigureAwait(false);
+        var isReadOnly = (request.Confirm == ConfirmMode.Changes) && (confirmation is null);
+        if (await ExecuteSessionAsync(request, units, isReadOnly, writer, watch, cancellationToken).ConfigureAwait(false) is { } refused)
+        {
+            if (!writer.CanRestart)
+            {
+                writer.Write(refused.CreateError(null, "The statement makes changes and must be confirmed, but there are already results. Use '--yes' to execute without confirmation. Nothing was changed."));
+                return ExecutionOutcome.NotExecuted;
+            }
+
+            if (!await confirm(CreateConfirm(request, ConfirmReason.Refused, [refused.Keyword]), cancellationToken).ConfigureAwait(false))
+            {
+                return ExecutionOutcome.Canceled;
+            }
+
+            writer.Restart();
+            await ExecuteSessionAsync(request, units, false, writer, watch, cancellationToken).ConfigureAwait(false);
+        }
+
         return writer.HasErrors ? ExecutionOutcome.SqlFailed : ExecutionOutcome.Succeeded;
     }
 
@@ -109,14 +123,29 @@ internal sealed class ExecutionRunner
             return null;
         }
 
-        var target = engine.GetTarget(request.ConnectionString);
         var reason = changes.Exists(static x => x.IsWithoutWhere) ? ConfirmReason.WithoutWhere : ConfirmReason.Changes;
-        return new ConfirmEvent(request.Id, reason, changes.Select(static x => x.Keyword).Distinct().ToList(), target.DataSource, target.Database);
+        return CreateConfirm(request, reason, changes.Select(static x => x.Keyword).Distinct().ToList());
     }
 
-    private async Task ExecuteUnitsAsync(IDatabaseSession session, IReadOnlyList<ExecutionUnit> units, bool continueOnError, ExecutionWriter writer, CancellationToken cancellationToken)
+    private ConfirmEvent CreateConfirm(ExecuteRequest request, ConfirmReason reason, IReadOnlyList<string> statements)
+    {
+        var target = engine.GetTarget(request.ConnectionString);
+        return new ConfirmEvent(request.Id, reason, statements, target.DataSource, target.Database);
+    }
+
+    private async Task<ExecutionUnit?> ExecuteSessionAsync(ExecuteRequest request, IReadOnlyList<ExecutionUnit> units, bool isReadOnly, ExecutionWriter writer, Stopwatch watch, CancellationToken cancellationToken)
+    {
+        var session = await engine.OpenAsync(request.ConnectionString, units, isReadOnly, request.CommandTimeout, cancellationToken).ConfigureAwait(false);
+        await using var sessionScope = session.ConfigureAwait(false);
+        writer.Write(new StartEvent(request.Id, ProtocolVersion.Current, toolVersion, session.Server));
+        watch.Restart();
+        return await ExecuteUnitsAsync(session, units, request.ContinueOnError, writer, cancellationToken).ConfigureAwait(false);
+    }
+
+    private async Task<ExecutionUnit?> ExecuteUnitsAsync(IDatabaseSession session, IReadOnlyList<ExecutionUnit> units, bool continueOnError, ExecutionWriter writer, CancellationToken cancellationToken)
     {
         var rest = units.Sum(static x => (long)x.Count);
+        ExecutionUnit? refused = null;
         try
         {
             foreach (var unit in units.SelectMany(static x => Enumerable.Repeat(x, x.Count)).TakeWhile(_ => continueOnError || !writer.HasErrors))
@@ -126,14 +155,20 @@ internal sealed class ExecutionRunner
                 cancellationToken.ThrowIfCancellationRequested();
             }
         }
+        catch (ChangeRefusedException ex)
+        {
+            refused = ex.Unit;
+        }
         finally
         {
-            WriteSkipped(writer, rest);
-            if (await session.RollbackAsync().ConfigureAwait(false))
+            if (refused is null)
             {
-                writer.Write(new MessageEvent(MessageSeverity.Warning, "The transaction was rolled back because it was not committed."));
+                WriteSkipped(writer, rest);
+                await RollbackAsync(session, writer).ConfigureAwait(false);
             }
         }
+
+        return refused;
     }
 
     private static async Task ExecuteUnitAsync(IDatabaseSession session, ExecutionUnit unit, ExecutionWriter writer, CancellationToken cancellationToken)
@@ -142,7 +177,7 @@ internal sealed class ExecutionRunner
         {
             await session.ExecuteAsync(unit, writer, cancellationToken).ConfigureAwait(false);
         }
-        catch (Exception ex) when (ex is not OperationCanceledException)
+        catch (Exception ex) when (ex is not (OperationCanceledException or ChangeRefusedException))
         {
             cancellationToken.ThrowIfCancellationRequested();
             writer.Write(unit.CreateError(null, GetMessage(ex)));
@@ -154,6 +189,14 @@ internal sealed class ExecutionRunner
         if (count > 0)
         {
             writer.Write(new MessageEvent(MessageSeverity.Warning, count == 1 ? $"1 {engine.UnitName.Singular} was not executed." : $"{count} {engine.UnitName.Plural} were not executed."));
+        }
+    }
+
+    private static async Task RollbackAsync(IDatabaseSession session, ExecutionWriter writer)
+    {
+        if (await session.RollbackAsync().ConfigureAwait(false))
+        {
+            writer.Write(new MessageEvent(MessageSeverity.Warning, "The transaction was rolled back because it was not committed."));
         }
     }
 

@@ -94,7 +94,7 @@ public sealed class ConfirmPromptTests : IDisposable
     [InlineData("json", "{\"results\":[],\"affected\":[],\"messages\":[],\"errors\":[{\"text\":\"")]
     public async Task ConfirmationNeedsTerminal(string format, string output)
     {
-        const string message = "SOME on 'prod' must be confirmed, but there is no terminal. Use '--yes' to execute without confirmation. Nothing was executed.";
+        const string message = "SOME on 'prod' must be confirmed, but there is no terminal. Use '--yes' to execute without confirmation. Nothing was changed.";
         WriteFiles(""", "confirm": "changes" """, "some;");
 
         var result = await RunAsync(new CliClient { CurrentDirectory = directory.Path, Input = "y\n"u8.ToArray() }, "--format", format);
@@ -103,6 +103,50 @@ public sealed class ConfirmPromptTests : IDisposable
         Assert.StartsWith(output + (output.Length == 0 ? string.Empty : message), result.Output, StringComparison.Ordinal);
         Assert.Equal(output.Length == 0 ? $"error: {message}\n" : string.Empty, result.Error);
         Assert.Empty(engine.Calls);
+    }
+
+    [Theory]
+    [InlineData("table", "")]
+    [InlineData("json", """{"server":"Fake 1.0","results":[],"affected":[],"messages":[{"severity":"info","text":"c"}],"errors":[],"status":"ok",""")]
+    public async Task RefusedChangeIsConfirmed(string format, string output)
+    {
+        WriteFiles(""", "confirm": "changes" """, "info; hidden;");
+
+        var result = await RunAsync(new CliClient { CurrentDirectory = directory.Path, Input = "y\n"u8.ToArray(), IsTerminal = true }, "--format", format);
+
+        Assert.Equal(0, result.ExitCode);
+        Assert.StartsWith(output, result.Output, StringComparison.Ordinal);
+        Assert.Contains("HIDDEN will be executed on 'prod' (Data Source=x, main).\nThe database refused to execute it as read-only.\n" + Question, result.Error, StringComparison.Ordinal);
+        Assert.Equal(["open Data Source=x 0 read-only", "execute info;", "execute hidden;", "close", "open Data Source=x 0", "execute info;", "execute hidden;", "close"], engine.Calls);
+    }
+
+    [Theory]
+    [InlineData("table")]
+    [InlineData("csv")]
+    [InlineData("tsv")]
+    [InlineData("json")]
+    public async Task RefusedChangeIsNotConfirmedAfterResult(string format)
+    {
+        const string message = "The statement makes changes and must be confirmed, but there are already results. Use '--yes' to execute without confirmation. Nothing was changed.";
+        WriteFiles(""", "confirm": "changes" """, "query;\nhidden;");
+
+        var result = await RunAsync(new CliClient { CurrentDirectory = directory.Path, Input = "y\n"u8.ToArray(), IsTerminal = true }, "--format", format);
+
+        Assert.Equal(2, result.ExitCode);
+        Assert.Contains(message, format == "json" ? result.Output : result.Error, StringComparison.Ordinal);
+        Assert.Equal(format == "json" ? string.Empty : $"query.sql(2,1): error: {message}\n", result.Error);
+        Assert.Equal(["open Data Source=x 0 read-only", "execute query;", "execute hidden;", "close"], engine.Calls);
+    }
+
+    [Fact]
+    public async Task RefusedChangeNeedsTerminal()
+    {
+        WriteFiles(""", "confirm": "changes" """, "hidden;");
+
+        var result = await RunAsync(new CliClient { CurrentDirectory = directory.Path, Input = "y\n"u8.ToArray() });
+
+        Assert.Equal(new CliResult(2, string.Empty, "error: HIDDEN on 'prod' must be confirmed, but there is no terminal. Use '--yes' to execute without confirmation. Nothing was changed.\n"), result);
+        Assert.Equal(["open Data Source=x 0 read-only", "execute hidden;", "close"], engine.Calls);
     }
 
     [Theory]

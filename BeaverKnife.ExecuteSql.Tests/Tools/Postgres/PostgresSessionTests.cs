@@ -70,6 +70,61 @@ public sealed class PostgresSessionTests
     }
 
     [Fact]
+    public async Task LimitedSelectIsStopped()
+    {
+        var result = await PostgresClient.RunAsync("SELECT generate_series(1, 100000000); SELECT 1 AS a;", maxRows: 2);
+
+        Assert.Equal(0, result.ExitCode);
+        Assert.Equal([new ResultSetEndEvent(0, 2, null), new ResultSetEndEvent(1, 1, 1)], result.Events.OfType<ResultSetEndEvent>());
+        Assert.DoesNotContain(result.Events, static x => x is ErrorEvent or MessageEvent or AffectedEvent);
+        Assert.InRange(Assert.IsType<EndEvent>(result.Events[^1]).ElapsedMs, 0, 3_000);
+    }
+
+    [Theory]
+    [InlineData(2)]
+    [InlineData(3)]
+    [InlineData(4)]
+    public async Task SmallResultHasTotal(int maxRows)
+    {
+        var result = await PostgresClient.RunAsync("SELECT n FROM generate_series(1, 3) n;", maxRows: maxRows);
+
+        Assert.Equal(new ResultSetEndEvent(0, Math.Min(maxRows, 3), 3), Assert.Single(result.Events.OfType<ResultSetEndEvent>()));
+    }
+
+    [Theory]
+    [InlineData("BEGIN; INSERT INTO t VALUES (0); SELECT repeat('x', 1000) FROM generate_series(1, 20000) n; COMMIT;", 1)]
+    [InlineData("BEGIN; SELECT repeat('x', 1000) FROM generate_series(1, 20000) n; INSERT INTO t VALUES (0); COMMIT;", 1)]
+    [InlineData("SELECT pg_temp.f(n), repeat('x', 1000) FROM generate_series(1, 20000) n;", 20000)]
+    [InlineData("WITH a AS (INSERT INTO t SELECT generate_series(1, 20000) RETURNING n) SELECT repeat('x', 1000) FROM a;", 20000)]
+    [InlineData("INSERT INTO t SELECT generate_series(1, 20000) RETURNING repeat('x', 1000);", 20000)]
+    public async Task ChangesAreKeptWhenRowsAreLimited(string sql, int count)
+    {
+        var result = await PostgresClient.RunAsync(
+            $"""
+            CREATE TEMP TABLE t (n int);
+            CREATE FUNCTION pg_temp.f(n int) RETURNS int LANGUAGE plpgsql AS $$ BEGIN INSERT INTO t VALUES (n); RETURN n; END $$;
+            {sql}
+            SELECT count(*) FROM t;
+            """,
+            maxRows: 3);
+
+        Assert.Equal(0, result.ExitCode);
+        Assert.Equal([new ResultSetEndEvent(0, 3, 20000), new ResultSetEndEvent(1, 1, 1)], result.Events.OfType<ResultSetEndEvent>());
+        Assert.Equal([[$"{count}"]], result.Events.OfType<RowsEvent>().Last().Rows);
+    }
+
+    [Fact]
+    public async Task PositionOfCursorIsKeptWhenRowsAreLimited()
+    {
+        var result = await PostgresClient.RunAsync(
+            "BEGIN; DECLARE c CURSOR WITH HOLD FOR SELECT n, repeat('x', 1000) FROM generate_series(1, 20001) n; COMMIT; FETCH 20000 FROM c; FETCH c;",
+            maxRows: 3);
+
+        Assert.Equal(new ResultSetEndEvent(0, 3, 20000), result.Events.OfType<ResultSetEndEvent>().First());
+        Assert.Equal("20001", Assert.Single(result.Events.OfType<RowsEvent>().Last().Rows)[0]);
+    }
+
+    [Fact]
     public async Task ErrorsHavePositionInSource()
     {
         var result = await PostgresClient.RunAsync("SELECT 1;\r\n\r\nSELECT '😀' AS a, x\r\nFROM pg_am;\r\nSELECT 1 +;\r\nSELECT 1 / 0;\r\nSELECT (1", continueOnError: true);
@@ -187,6 +242,117 @@ public sealed class PostgresSessionTests
         Assert.Equal(1, result.ExitCode);
         Assert.Equal(new ErrorEvent(null, "The statement exceeded the time limit (1 s).") { Line = 1, Column = 1 }, Assert.Single(result.Events.OfType<ErrorEvent>()));
         Assert.Equal([["a"]], Assert.Single(result.Events.OfType<RowsEvent>()).Rows);
+    }
+
+    [Theory]
+    [InlineData("SELECT generate_series(1, 100000000);", 0)]
+    [InlineData("SELECT count(*) FROM pg_attribute a, pg_attribute b, pg_attribute c WHERE a.attname || b.attname <> c.attname;", 0)]
+    [InlineData("SELECT CASE WHEN n > 2 THEN pg_sleep(60) END FROM generate_series(1, 3) n;", 0)]
+    [InlineData("SELECT CASE WHEN n > 2 THEN pg_sleep(60) END FROM generate_series(1, 9) n;", 1)]
+    [InlineData("INSERT INTO t SELECT generate_series(1, 100000000);", 0)]
+    [InlineData("SELECT pg_sleep(60);", 0)]
+    public async Task RunningStatementIsCanceled(string sql, int maxRows)
+    {
+        var name = $"cancel {Guid.NewGuid()}";
+        var input = new RequestInput();
+        var timer = new Timer(_ => input.Close(), null, Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
+        await using var timerScope = timer.ConfigureAwait(true);
+
+        var result = await PostgresClient.RunAsync(
+            $"SET application_name = '{name}'; BEGIN; CREATE TEMP TABLE t (n int); DO $$ BEGIN RAISE NOTICE 'a'; END $$; {sql} SELECT 1;",
+            commandTimeout: 0,
+            maxRows: maxRows,
+            input: input,
+            written: x =>
+            {
+                if (x.Contains("\"text\":\"a\"", StringComparison.Ordinal))
+                {
+                    timer.Change(TimeSpan.FromMilliseconds(500), Timeout.InfiniteTimeSpan);
+                }
+            });
+
+        Assert.Equal(130, result.ExitCode);
+        Assert.Empty(result.Events.OfType<ErrorEvent>());
+        Assert.Equal(["a", "1 statement was not executed.", "The transaction was rolled back because it was not committed."], result.Events.OfType<MessageEvent>().Select(static x => x.Text));
+        Assert.All(result.Events.OfType<ResultSetEndEvent>(), static x => Assert.Null(x.Total));
+        Assert.Equal(ExecutionStatus.Canceled, Assert.IsType<EndEvent>(result.Events[^1]).Status);
+        Assert.InRange(((EndEvent)result.Events[^1]).ElapsedMs, 0, 10_000);
+        var sessions = await PostgresClient.RunAsync($"SELECT count(*) FROM pg_stat_activity WHERE (application_name = '{name}') AND (state = 'active');");
+        Assert.Equal([["0"]], Assert.Single(sessions.Events.OfType<RowsEvent>()).Rows);
+    }
+
+    [Theory]
+    [InlineData("SELECT count(*) FROM pg_am;", 0)]
+    [InlineData("BEGIN; DECLARE c CURSOR WITH HOLD FOR SELECT 1; FETCH c; COMMIT; SET work_mem = '8MB'; RESET ALL; LISTEN a; UNLISTEN a;", 0)]
+    [InlineData("SELECT 1; SELECT lo_create(0);", 1)]
+    [InlineData("SELECT 1; SELECT 1 / 0; BEGIN; SELECT lo_create(0); COMMIT;", 1)]
+    [InlineData("RESET ALL; DISCARD ALL; SELECT lo_create(0);", 1)]
+    [InlineData("SELECT CASE WHEN n = 5000 THEN lo_create(0) END FROM generate_series(1, 5000) n;", 1)]
+    public async Task HiddenChangeIsConfirmed(string sql, int count)
+    {
+        var input = new RequestInput();
+
+        var result = await PostgresClient.RunAsync(
+            sql,
+            continueOnError: true,
+            confirm: ConfirmMode.Changes,
+            input: input,
+            written: x =>
+            {
+                if (x.Contains("\"confirm\"", StringComparison.Ordinal))
+                {
+                    _ = input.WriteAsync("""{"id":7,"confirm":true}""" + "\n");
+                }
+            });
+
+        Assert.Equal(count, result.Events.OfType<ConfirmEvent>().Count());
+        Assert.All(result.Events.OfType<ConfirmEvent>(), static x => Assert.Equal((ConfirmReason.Refused, "SELECT"), (x.Reason, Assert.Single(x.Statements))));
+        Assert.Equal(count + 1, result.Events.OfType<StartEvent>().Count());
+        Assert.DoesNotContain(result.Events, static x => x is ErrorEvent { Code: not "22012" });
+        Assert.DoesNotContain(result.Events, static x => x is MessageEvent);
+    }
+
+    [Theory]
+    [InlineData(ConfirmMode.Never, "off")]
+    [InlineData(ConfirmMode.WithoutWhere, "off")]
+    [InlineData(ConfirmMode.Changes, "on")]
+    public async Task OptionsInConnectionStringAreKept(ConfirmMode confirm, string isReadOnly)
+    {
+        var result = await PostgresClient.RunAsync("SHOW work_mem; SHOW transaction_read_only;", confirm: confirm, options: ";Options=-c work_mem=9MB");
+
+        Assert.Equal(["9MB", isReadOnly], result.Events.OfType<RowsEvent>().Select(static x => x.Rows[0][0]));
+    }
+
+    [Fact]
+    public async Task TransactionDeclaredReadOnlyIsConfirmedOnce()
+    {
+        var input = new RequestInput();
+
+        var result = await PostgresClient.RunAsync(
+            "BEGIN READ ONLY; SELECT lo_create(0);",
+            confirm: ConfirmMode.Changes,
+            input: input,
+            written: x =>
+            {
+                if (x.Contains("\"confirm\"", StringComparison.Ordinal))
+                {
+                    _ = input.WriteAsync("""{"id":7,"confirm":true}""" + "\n");
+                }
+            });
+
+        Assert.Equal(1, result.ExitCode);
+        Assert.Single(result.Events.OfType<ConfirmEvent>());
+        Assert.Equal("25006", Assert.Single(result.Events.OfType<ErrorEvent>()).Code);
+    }
+
+    [Fact]
+    public Task LostClientIsDetected()
+    {
+        return AssertBodyAsync(
+            "SHOW client_connection_check_interval;",
+            """{"event":"resultSet","index":0,"columns":[{"name":"client_connection_check_interval","type":"text","kind":"text"}]}""",
+            """{"event":"rows","index":0,"rows":[["500ms"]]}""",
+            """{"event":"resultSetEnd","index":0,"rows":1,"total":1}""");
     }
 
     [Fact]

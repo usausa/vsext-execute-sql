@@ -14,12 +14,18 @@ internal sealed class PostgresSession : IDatabaseSession
 
     private readonly NpgsqlConnection connection;
 
+    private readonly RowLimitRule rowLimitRule;
+
+    private readonly bool isReadOnly;
+
     private readonly int commandTimeout;
 
-    public PostgresSession(NpgsqlDataSource dataSource, NpgsqlConnection connection, int commandTimeout)
+    public PostgresSession(NpgsqlDataSource dataSource, NpgsqlConnection connection, bool isReadOnly, int commandTimeout)
     {
         this.dataSource = dataSource;
         this.connection = connection;
+        rowLimitRule = new RowLimitRule(dataSource, connection);
+        this.isReadOnly = isReadOnly;
         this.commandTimeout = commandTimeout;
     }
 
@@ -40,6 +46,7 @@ internal sealed class PostgresSession : IDatabaseSession
             return;
         }
 
+        rowLimitRule.Track(unit.Text, tokens);
         connection.Notice += OnNotice;
         try
         {
@@ -48,6 +55,10 @@ internal sealed class PostgresSession : IDatabaseSession
             {
                 await connection.ReloadTypesAsync(cancellationToken).ConfigureAwait(false);
             }
+        }
+        catch (PostgresException ex) when (isReadOnly && (ex.SqlState == PostgresErrorCodes.ReadOnlySqlTransaction))
+        {
+            throw new ChangeRefusedException(unit, ex);
         }
         catch (PostgresException ex) when (!cancellationToken.IsCancellationRequested)
         {
@@ -76,9 +87,10 @@ internal sealed class PostgresSession : IDatabaseSession
 #pragma warning restore CA2100
         var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
         await using var readerScope = reader.ConfigureAwait(false);
-        if ((reader.FieldCount > 0) || reader.HasRows)
+        if (((reader.FieldCount > 0) || reader.HasRows) && WriteResult(command, reader, unit, writer, cancellationToken))
         {
-            writer.WriteResult(reader, ColumnReader.Read(reader), (ordinal, maxLength) => ReadValue(reader, ordinal, maxLength), static () => false, cancellationToken);
+            command.Cancel();
+            return;
         }
 
         await reader.NextResultAsync(cancellationToken).ConfigureAwait(false);
@@ -86,6 +98,12 @@ internal sealed class PostgresSession : IDatabaseSession
         {
             writer.Write(new AffectedEvent(reader.RecordsAffected, unit.Keyword));
         }
+    }
+
+    private bool WriteResult(NpgsqlCommand command, NpgsqlDataReader reader, ExecutionUnit unit, ExecutionWriter writer, CancellationToken cancellationToken)
+    {
+        using var cancellation = cancellationToken.Register(command.Cancel);
+        return writer.WriteResult(reader, ColumnReader.Read(reader), (ordinal, maxLength) => ReadValue(reader, ordinal, maxLength), () => rowLimitRule.CanStop(unit), cancellationToken);
     }
 
     private static CellValue ReadValue(NpgsqlDataReader reader, int ordinal, int maxLength) =>

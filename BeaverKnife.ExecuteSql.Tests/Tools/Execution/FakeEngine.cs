@@ -1,6 +1,7 @@
 namespace BeaverKnife.ExecuteSql.Tools.Execution;
 
 using BeaverKnife.ExecuteSql.Core.Configuration;
+using BeaverKnife.ExecuteSql.Core.Protocol;
 using BeaverKnife.ExecuteSql.Core.Syntax;
 
 internal sealed class FakeEngine : IDatabaseEngine
@@ -33,21 +34,36 @@ internal sealed class FakeEngine : IDatabaseEngine
 
     public DatabaseTarget GetTarget(string connectionString) => new(connectionString, "main");
 
-    public async Task<IDatabaseSession> OpenAsync(string connectionString, IReadOnlyList<ExecutionUnit> units, int commandTimeout, CancellationToken cancellationToken)
+    public async Task<IDatabaseSession> OpenAsync(string connectionString, IReadOnlyList<ExecutionUnit> units, bool isReadOnly, int commandTimeout, CancellationToken cancellationToken)
     {
-        Calls.Add($"open {connectionString} {commandTimeout}");
+        Calls.Add($"open {connectionString} {commandTimeout}{(isReadOnly ? " read-only" : string.Empty)}");
         await Opening(cancellationToken).ConfigureAwait(true);
         cancellationToken.ThrowIfCancellationRequested();
-        return new FakeSession(this);
+        return new FakeSession(this, isReadOnly);
     }
 
-    private sealed class FakeSession(FakeEngine engine) : IDatabaseSession
+    private sealed class FakeSession(FakeEngine engine, bool isReadOnly) : IDatabaseSession
     {
         public string Server => "Fake 1.0";
 
         public Task ExecuteAsync(ExecutionUnit unit, ExecutionWriter writer, CancellationToken cancellationToken)
         {
             engine.Calls.Add($"execute {unit.Text.Trim()}");
+            if (unit.Keyword == "QUERY")
+            {
+                writer.WriteValue(new ResultColumn("a", "text", ColumnKind.Text, null), "b", true);
+            }
+
+            if (unit.Keyword == "INFO")
+            {
+                writer.Write(new MessageEvent(MessageSeverity.Info, "c"));
+            }
+
+            if (isReadOnly && (unit.Keyword == "HIDDEN"))
+            {
+                return Task.FromException(new ChangeRefusedException(unit, new InvalidOperationException("refused")));
+            }
+
             return engine.Execute(unit, cancellationToken);
         }
 

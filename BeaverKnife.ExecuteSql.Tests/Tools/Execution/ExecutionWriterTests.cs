@@ -183,6 +183,8 @@ public sealed class ExecutionWriterTests
     {
         public ConcurrentQueue<ExecutionEvent> Events { get; } = [];
 
+        public bool CanRestart => true;
+
         public Action RowsWritten { get; init; } = static () => { };
 
         public IEnumerable<string?> Values => Events.OfType<RowsEvent>().SelectMany(static x => x.Rows).Select(static x => x[0]);

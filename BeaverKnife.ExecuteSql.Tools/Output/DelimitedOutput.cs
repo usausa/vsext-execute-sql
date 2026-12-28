@@ -18,6 +18,8 @@ internal sealed class DelimitedOutput : IExecutionOutput
         rows = new DelimitedWriter(writer, delimiter);
     }
 
+    public bool CanRestart { get; private set; } = true;
+
     public void Dispose()
     {
         writer.Dispose();
@@ -28,6 +30,7 @@ internal sealed class DelimitedOutput : IExecutionOutput
         switch (value)
         {
             case ResultSetEvent resultSet:
+                CanRestart = false;
                 WriteNames(resultSet);
                 break;
             case RowsEvent x:
