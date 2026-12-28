@@ -98,8 +98,96 @@ public static class SqlScanner
             '(' => (SqlTokenKind.OpenParenthesis, next),
             ')' => (SqlTokenKind.CloseParenthesis, next),
             '\'' => (SqlTokenKind.StringLiteral, SkipQuoted(source, next, c)),
+            _ when (kinds & SqlCharKinds.StringPrefix) != 0 => ReadPrefixed(source, start, syntax),
             _ => (SqlTokenKind.Operator, next)
         };
+    }
+
+    private static (SqlTokenKind Kind, int End) ReadPrefixed(string source, int start, SqlSyntax syntax)
+    {
+        if (source[start] == '$')
+        {
+            return ReadDollar(source, start, syntax);
+        }
+
+        var next = start + 1;
+        return (next < source.Length) && (source[next] == '\'') ? (SqlTokenKind.StringLiteral, SkipEscapeString(source, next + 1)) : (SqlTokenKind.Word, SkipName(source, next, syntax));
+    }
+
+    private static int SkipEscapeString(string source, int start)
+    {
+        var index = start;
+        while (index < source.Length)
+        {
+            var length = source.AsSpan(index).IndexOfAny('\'', '\\');
+            if (length < 0)
+            {
+                break;
+            }
+
+            index += length;
+            if ((source[index] == '\\') || ((index + 1 < source.Length) && (source[index + 1] == '\'')))
+            {
+                index += 2;
+                continue;
+            }
+
+            var next = FindContinuedString(source, index + 1);
+            if (next < 0)
+            {
+                return index + 1;
+            }
+
+            index = next;
+        }
+
+        return source.Length;
+    }
+
+    private static int FindContinuedString(string source, int start)
+    {
+        var index = start;
+        var hasLineBreak = false;
+        while (index < source.Length)
+        {
+            var text = source.AsSpan(index);
+            if (text.StartsWith(LineComment, StringComparison.Ordinal))
+            {
+                var length = text.IndexOfAny('\r', '\n');
+                index = length < 0 ? source.Length : index + length;
+                continue;
+            }
+
+            if (text[0] is not (' ' or '\t' or '\v' or '\f' or '\r' or '\n'))
+            {
+                return hasLineBreak && (text[0] == '\'') ? index + 1 : -1;
+            }
+
+            hasLineBreak |= text[0] is '\r' or '\n';
+            index++;
+        }
+
+        return -1;
+    }
+
+    private static (SqlTokenKind Kind, int End) ReadDollar(string source, int start, SqlSyntax syntax)
+    {
+        var text = source.AsSpan(start + 1);
+        if (!text.IsEmpty && Char.IsAsciiDigit(text[0]))
+        {
+            return (SqlTokenKind.Variable, SkipDigits(source, start + 1));
+        }
+
+        var length = text[..syntax.GetNameLength(text)].IndexOf('$');
+        if (length < 0)
+        {
+            return (SqlTokenKind.Operator, start + 1);
+        }
+
+        var tag = source.AsSpan(start, length + 2);
+        var bodyStart = start + tag.Length;
+        var bodyLength = source.AsSpan(bodyStart).IndexOf(tag, StringComparison.Ordinal);
+        return (SqlTokenKind.StringLiteral, bodyLength < 0 ? source.Length : bodyStart + bodyLength + tag.Length);
     }
 
     private static (SqlTokenKind Kind, int End) ReadVariable(string source, int nameStart, SqlSyntax syntax)

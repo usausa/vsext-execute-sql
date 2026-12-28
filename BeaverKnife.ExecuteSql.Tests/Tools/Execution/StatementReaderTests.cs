@@ -32,6 +32,8 @@ public sealed class StatementReaderTests
     [InlineData("/* a */ (Select 1)", "SELECT")]
     [InlineData("WITH a AS (SELECT 1) UPDATE t SET x = 1", "UPDATE")]
     [InlineData("with recursive a(x, y) as (select (1) x, (2) y), replace as materialized (select 1) delete from t", "DELETE")]
+    [InlineData("WITH a AS (SELECT 1), delete AS (SELECT 2) VALUES (1)", "VALUES")]
+    [InlineData("WITH RECURSIVE a(b) AS (SELECT 1) SEARCH DEPTH FIRST BY b SET c SELECT 1", "SELECT")]
     [InlineData("(WITH a AS (SELECT 1", "WITH")]
     [InlineData("1", "")]
     public void KeywordOfStatementIsFound(string sql, string keyword)

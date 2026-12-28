@@ -4,6 +4,8 @@ using BeaverKnife.ExecuteSql.Core.Syntax;
 
 public static class StatementReader
 {
+    private static readonly HashSet<string> MainKeywords = new(["SELECT", "INSERT", "UPDATE", "DELETE", "MERGE", "REPLACE", "VALUES", "TABLE"], StringComparer.OrdinalIgnoreCase);
+
     public static IReadOnlyList<ExecutionUnit> Read(string sql, SqlSyntax syntax, Func<string, IReadOnlyList<SqlToken>, bool> isComplete)
     {
         var units = new List<ExecutionUnit>();
@@ -23,6 +25,34 @@ public static class StatementReader
         AddUnit(units, sql, start, tokens);
         return units;
     }
+
+    public static int FindMain(string sql, IReadOnlyList<SqlToken> tokens, int start)
+    {
+        if (!tokens[start].IsWord(sql, "WITH"))
+        {
+            return start;
+        }
+
+        var depth = 0;
+        for (var i = start + 1; i < tokens.Count; i++)
+        {
+            switch (tokens[i].Kind)
+            {
+                case SqlTokenKind.OpenParenthesis:
+                    depth++;
+                    break;
+                case SqlTokenKind.CloseParenthesis:
+                    depth--;
+                    break;
+                case SqlTokenKind.Word when (depth == 0) && !IsQueryName(sql, tokens[i - 1]) && MainKeywords.Contains(sql[tokens[i].Start..tokens[i].End]):
+                    return i;
+            }
+        }
+
+        return start;
+    }
+
+    private static bool IsQueryName(string sql, SqlToken previous) => previous.IsWord(sql, "WITH") || previous.IsWord(sql, "RECURSIVE") || previous.IsWord(sql, ",");
 
     private static void AddUnit(List<ExecutionUnit> units, string sql, int start, List<SqlToken> tokens)
     {
@@ -46,28 +76,7 @@ public static class StatementReader
             return string.Empty;
         }
 
-        var token = tokens[index].IsWord(sql, "WITH") ? FindMainWord(sql, tokens, index) : tokens[index];
+        var token = tokens[FindMain(sql, tokens, index)];
         return sql[token.Start..token.End].ToUpperInvariant();
-    }
-
-    private static SqlToken FindMainWord(string sql, List<SqlToken> tokens, int with)
-    {
-        var depth = 0;
-        for (var i = with + 1; i < tokens.Count; i++)
-        {
-            switch (tokens[i].Kind)
-            {
-                case SqlTokenKind.OpenParenthesis:
-                    depth++;
-                    break;
-                case SqlTokenKind.CloseParenthesis:
-                    depth--;
-                    break;
-                case SqlTokenKind.Word when (depth == 0) && (tokens[i - 1].Kind == SqlTokenKind.CloseParenthesis) && !tokens[i].IsWord(sql, "AS"):
-                    return tokens[i];
-            }
-        }
-
-        return tokens[with];
     }
 }

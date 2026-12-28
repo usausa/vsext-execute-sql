@@ -51,7 +51,7 @@ internal static class ToolLineReader
         var line = GetLine(sql, token.Start);
         if (line[0] == '\\')
         {
-            return GetNameLength(line);
+            return IsSymbolCommand(line) ? 2 : GetNameLength(line);
         }
 
         if (token.IsWord(sql, BatchSeparator) && IsLineBreak(sql, token.Start - 1) && IsBlank(line[BatchSeparator.Length..]))
@@ -72,6 +72,8 @@ internal static class ToolLineReader
             _ => 0
         };
     }
+
+    private static bool IsSymbolCommand(ReadOnlySpan<char> line) => (line.Length > 1) && (line[1] is '.' or '!') && ((line.Length == 2) || Spaces.Contains(line[2], StringComparison.Ordinal));
 
     private static ReadOnlySpan<char> GetLine(string sql, int start)
     {

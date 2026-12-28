@@ -9,5 +9,6 @@ public enum SqlCharKinds
     VariablePrefix = 4,
     Name = 8,
     NamePart = 16,
-    Digit = 32
+    Digit = 32,
+    StringPrefix = 64
 }

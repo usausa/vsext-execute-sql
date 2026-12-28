@@ -42,6 +42,26 @@ public sealed class SqlScannerTests
     }
 
     [Theory]
+    [InlineData("a$1 $1 $12a $$b;$$ $c1$d$$;$c1$e", "Word a$1", "Variable $1", "Variable $12", "Word a", "StringLiteral $$b;$$", "StringLiteral $c1$d$$;$c1$", "Word e")]
+    [InlineData("$a b $ $a$b$c$a$ $名$;$名$", "Operator $", "Word a", "Word b", "Operator $", "StringLiteral $a$b$c$a$", "StringLiteral $名$;$名$")]
+    [InlineData("$$ a; $", "StringLiteral $$ a; $")]
+    [InlineData("E'a\\';' e'b\\\\' 'c\\' _e'd\\'", "StringLiteral E'a\\';'", "StringLiteral e'b\\\\'", "StringLiteral 'c\\'", "Word _e", "StringLiteral 'd\\'")]
+    [InlineData("E'a''\\'' E 'b\\' e", "StringLiteral E'a''\\''", "Word E", "StringLiteral 'b\\'", "Word e")]
+    [InlineData("E'a' -- x\n \t'\\';' b", "StringLiteral E'a' -- x\n \t'\\';'", "Word b")]
+    [InlineData("E'a' '\\' b", "StringLiteral E'a'", "StringLiteral '\\'", "Word b")]
+    [InlineData("E'a'\n/* */ '\\' b", "StringLiteral E'a'", "StringLiteral '\\'", "Word b")]
+    [InlineData("E'a\\", "StringLiteral E'a\\")]
+    [InlineData("E'a", "StringLiteral E'a")]
+    [InlineData("E'a' -- b", "StringLiteral E'a'")]
+    [InlineData("a[1] @b #c ?d :e `f`", "Word a", "Operator [", "Number 1", "Operator ]", "Operator @", "Word b", "Operator #", "Word c", "Operator ?", "Word d", "Operator :", "Word e", "Operator `", "Word f", "Operator `")]
+    [InlineData("a\u00A0b\u3000c\v\fd", "Word a\u00A0b\u3000c", "Word d")]
+    [InlineData("a -- b\rc /* d /* e */ f */ g", "Word a", "Word c", "Word g")]
+    public void TextIsSplitAsPostgresDoes(string source, params string[] tokens)
+    {
+        Assert.Equal(tokens, SqlScanner.Scan(source, SqlSyntax.Postgres).Select(x => $"{x.Kind} {source[x.Start..x.End]}"));
+    }
+
+    [Theory]
     [InlineData("a b\n c\r\n\r\nd\re", "a", "c", "d", "e")]
     [InlineData("a /* \n */ b\n/* x */ c d", "a", "c")]
     [InlineData("a -- x\nb", "a", "b")]

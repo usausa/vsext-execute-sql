@@ -6,6 +6,8 @@ public sealed class SqlSyntax
 {
     private const string BasicSpaces = "\t\n\v\f\r \uFEFF";
 
+    private const string PostgresSpaces = "\t\n\v\f\r ";
+
     private const string SqlServerSpaces =
         "\u0001\u0002\u0003\u0004\u0005\u0006\u0007\b\t\n\v\f\r\u000E\u000F\u0010\u0011\u0012\u0013\u0014\u0015\u0016\u0017\u0018\u0019\u001A\u001B\u001C\u001D\u001E\u001F " +
         "\u0085\u00A0\u1680\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009\u200A\u200B\u2028\u2029\u202F\u205F\u3000\uFEFF";
@@ -15,12 +17,18 @@ public sealed class SqlSyntax
 
     private const int AsciiCount = 128;
 
-    public static SqlSyntax Sqlite { get; } = new(BasicSpaces, string.Empty, "\"`[", "?@:$#")
+    public static SqlSyntax Sqlite { get; } = new(BasicSpaces, string.Empty, "\"`[", "?@:$#", string.Empty)
     {
         LineCommentEnds = "\n"
     };
 
-    public static SqlSyntax SqlServer { get; } = new(SqlServerSpaces, SqlServerCurrencies, "\"[", "@#")
+    public static SqlSyntax SqlServer { get; } = new(SqlServerSpaces, SqlServerCurrencies, "\"[", "@#", string.Empty)
+    {
+        LineCommentEnds = "\r\n",
+        HasNestedComments = true
+    };
+
+    public static SqlSyntax Postgres { get; } = new(PostgresSpaces, string.Empty, "\"", string.Empty, "eE$")
     {
         LineCommentEnds = "\r\n",
         HasNestedComments = true
@@ -32,7 +40,7 @@ public sealed class SqlSyntax
 
     private readonly SearchValues<char> currencies;
 
-    private SqlSyntax(string spaces, string currencies, string nameQuotes, string variablePrefixes)
+    private SqlSyntax(string spaces, string currencies, string nameQuotes, string variablePrefixes, string stringPrefixes)
     {
         this.spaces = SearchValues.Create(spaces);
         this.currencies = SearchValues.Create(currencies);
@@ -42,7 +50,8 @@ public sealed class SqlSyntax
                 (spaces.Contains(c, StringComparison.Ordinal) ? SqlCharKinds.Space : 0) |
                 (nameQuotes.Contains(c, StringComparison.Ordinal) ? SqlCharKinds.NameQuote : 0) |
                 (variablePrefixes.Contains(c, StringComparison.Ordinal) ? SqlCharKinds.VariablePrefix : 0) |
-                (Char.IsAsciiLetter(c) || (c == '_') ? SqlCharKinds.Name : 0) |
+                (stringPrefixes.Contains(c, StringComparison.Ordinal) ? SqlCharKinds.StringPrefix : 0) |
+                ((Char.IsAsciiLetter(c) || (c == '_')) && !stringPrefixes.Contains(c, StringComparison.Ordinal) ? SqlCharKinds.Name : 0) |
                 (Char.IsAsciiLetterOrDigit(c) || (c is '_' or '$') ? SqlCharKinds.NamePart : 0) |
                 (Char.IsAsciiDigit(c) ? SqlCharKinds.Digit : 0);
         }
