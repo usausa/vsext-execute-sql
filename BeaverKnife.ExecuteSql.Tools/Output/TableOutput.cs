@@ -34,7 +34,7 @@ internal sealed class TableOutput : IExecutionOutput
                 positions = new int[columns.Length];
                 break;
             case RowsEvent x:
-                rows.AddRange(x.Rows.Select(CreateRow));
+                AddRows(x.Rows);
                 break;
             case ResultSetEndEvent resultSetEnd:
                 WriteTable(resultSetEnd);
@@ -43,6 +43,14 @@ internal sealed class TableOutput : IExecutionOutput
             default:
                 messages.Write(value);
                 break;
+        }
+    }
+
+    private void AddRows(IReadOnlyList<string?[]> values)
+    {
+        if (columns.Length > 0)
+        {
+            rows.AddRange(values.Select(CreateRow));
         }
     }
 
@@ -74,7 +82,7 @@ internal sealed class TableOutput : IExecutionOutput
     private void WriteNames()
     {
         var names = columns.Select(static x => x.Name.Split(TableText.LineBreak)).ToArray();
-        for (var i = 0; i < names.Max(static x => x.Length); i++)
+        for (var i = 0; i < names.Select(static x => x.Length).DefaultIfEmpty().Max(); i++)
         {
             for (var j = 0; j < names.Length; j++)
             {

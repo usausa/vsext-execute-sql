@@ -44,6 +44,12 @@ public sealed class TableOutputTests
     }
 
     [Fact]
+    public void ResultWithoutColumnsHasOnlyCount()
+    {
+        Assert.Equal(["--", "(2 rows)", string.Empty, string.Empty], Write([], [], []));
+    }
+
+    [Fact]
     public void LinesOfNamesAreWritten()
     {
         Assert.Equal(
