@@ -44,7 +44,7 @@ public static class ConnectionStringReader
             var builder = new T();
             if (!TrySet(() => builder[keyword] = values[keyword]))
             {
-                return builder.ContainsKey(keyword)
+                return TrySet(() => _ = builder[keyword])
                     ? $"The value of '{keyword}' in the connection string is invalid."
                     : $"Keyword {number} in the connection string is not supported. {QuoteHint}";
             }
