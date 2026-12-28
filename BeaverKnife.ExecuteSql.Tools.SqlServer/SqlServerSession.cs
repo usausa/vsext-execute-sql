@@ -1,20 +1,29 @@
 namespace BeaverKnife.ExecuteSql.Tools.SqlServer;
 
 using System.Data;
+using System.Text;
 
+using BeaverKnife.ExecuteSql.Core.Protocol;
 using BeaverKnife.ExecuteSql.Tools.Execution;
 
 using Microsoft.Data.SqlClient;
 
 internal sealed class SqlServerSession : IDatabaseSession
 {
+    private const string JsonColumn = "JSON_F52E2B61-18A1-11d1-B105-00805F49916B";
+
+    private const string XmlColumn = "XML_F52E2B61-18A1-11d1-B105-00805F49916B";
+
     private readonly SqlConnection connection;
+
+    private readonly RowLimitRule rowLimitRule;
 
     private readonly int commandTimeout;
 
-    public SqlServerSession(SqlConnection connection, int commandTimeout)
+    public SqlServerSession(SqlConnection connection, RowLimitRule rowLimitRule, int commandTimeout)
     {
         this.connection = connection;
+        this.rowLimitRule = rowLimitRule;
         this.commandTimeout = commandTimeout;
     }
 
@@ -35,6 +44,8 @@ internal sealed class SqlServerSession : IDatabaseSession
         {
             var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
             await using var readerScope = reader.ConfigureAwait(false);
+            var cancellation = cancellationToken.Register(() => Cancel(command));
+            await using var cancellationScope = cancellation.ConfigureAwait(false);
             do
             {
                 if (reader.FieldCount > 0)
@@ -42,7 +53,15 @@ internal sealed class SqlServerSession : IDatabaseSession
                     observer.StartResult(reader);
                     var schema = await reader.GetColumnSchemaAsync(cancellationToken).ConfigureAwait(false);
                     var columns = schema.Select(ColumnReader.Create).ToArray();
-                    await writer.WriteResultAsync(reader, columns.Select(static x => x.Column).ToArray(), (ordinal, maxLength) => columns[ordinal].Read(reader, ordinal, maxLength), cancellationToken).ConfigureAwait(false);
+                    if (columns is [{ Column.Name: JsonColumn or XmlColumn }])
+                    {
+                        WriteDocument(reader, columns[0].Column, observer, writer, cancellationToken);
+                    }
+                    else if (writer.WriteResult(reader, columns.Select(static x => x.Column).ToArray(), (ordinal, maxLength) => columns[ordinal].Read(reader, ordinal, maxLength), () => rowLimitRule.CanStop(unit), cancellationToken))
+                    {
+                        Cancel(command);
+                        return;
+                    }
                 }
             }
             while (await reader.NextResultAsync(cancellationToken).ConfigureAwait(false));
@@ -50,6 +69,38 @@ internal sealed class SqlServerSession : IDatabaseSession
         catch (SqlException ex) when (!cancellationToken.IsCancellationRequested)
         {
             observer.Write(ex.Errors);
+        }
+    }
+
+    private static void Cancel(SqlCommand command)
+    {
+        try
+        {
+            command.Cancel();
+        }
+        catch (Exception ex) when (ex is SqlException or InvalidOperationException)
+        {
+            return;
+        }
+    }
+
+    private static void WriteDocument(SqlDataReader reader, ResultColumn column, BatchObserver observer, ExecutionWriter writer, CancellationToken cancellationToken)
+    {
+        var text = new StringBuilder();
+        var isComplete = false;
+        try
+        {
+            while (reader.Read())
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                text.Append(reader.GetString(0));
+            }
+
+            isComplete = !observer.HasResultErrors;
+        }
+        finally
+        {
+            writer.WriteValue(column, text.ToString(), isComplete);
         }
     }
 

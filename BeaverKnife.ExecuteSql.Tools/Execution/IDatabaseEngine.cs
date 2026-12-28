@@ -17,5 +17,5 @@ public interface IDatabaseEngine
 
     DatabaseTarget GetTarget(string connectionString);
 
-    Task<IDatabaseSession> OpenAsync(string connectionString, int commandTimeout, CancellationToken cancellationToken);
+    Task<IDatabaseSession> OpenAsync(string connectionString, IReadOnlyList<ExecutionUnit> units, int commandTimeout, CancellationToken cancellationToken);
 }

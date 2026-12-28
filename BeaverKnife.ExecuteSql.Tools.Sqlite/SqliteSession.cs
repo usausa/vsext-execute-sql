@@ -52,7 +52,7 @@ internal sealed class SqliteSession : IDatabaseSession
             {
                 if (reader.FieldCount > 0)
                 {
-                    await writer.WriteResultAsync(reader, ReadColumns(reader), (ordinal, maxLength) => ReadValue(reader, ordinal, maxLength), CancellationToken.None).ConfigureAwait(false);
+                    writer.WriteResult(reader, ReadColumns(reader), (ordinal, maxLength) => ReadValue(reader, ordinal, maxLength), static () => true, CancellationToken.None);
                 }
             }
             while (await reader.NextResultAsync(CancellationToken.None).ConfigureAwait(false));

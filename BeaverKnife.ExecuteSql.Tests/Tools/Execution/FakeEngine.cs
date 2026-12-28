@@ -33,7 +33,7 @@ internal sealed class FakeEngine : IDatabaseEngine
 
     public DatabaseTarget GetTarget(string connectionString) => new(connectionString, "main");
 
-    public async Task<IDatabaseSession> OpenAsync(string connectionString, int commandTimeout, CancellationToken cancellationToken)
+    public async Task<IDatabaseSession> OpenAsync(string connectionString, IReadOnlyList<ExecutionUnit> units, int commandTimeout, CancellationToken cancellationToken)
     {
         Calls.Add($"open {connectionString} {commandTimeout}");
         await Opening(cancellationToken).ConfigureAwait(true);

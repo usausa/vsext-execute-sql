@@ -24,7 +24,7 @@ internal sealed class SqlServerEngine : IDatabaseEngine
         return new DatabaseTarget(builder.DataSource, String.IsNullOrEmpty(builder.InitialCatalog) ? null : builder.InitialCatalog);
     }
 
-    public async Task<IDatabaseSession> OpenAsync(string connectionString, int commandTimeout, CancellationToken cancellationToken)
+    public async Task<IDatabaseSession> OpenAsync(string connectionString, IReadOnlyList<ExecutionUnit> units, int commandTimeout, CancellationToken cancellationToken)
     {
         var builder = ConnectionStringReader.Read<SqlConnectionStringBuilder>(connectionString);
         builder.Pooling = false;
@@ -43,6 +43,6 @@ internal sealed class SqlServerEngine : IDatabaseEngine
             throw new ConnectionException(BatchError.GetCode(ex.Number), $"Cannot connect to '{builder.DataSource}'.", ex);
         }
 
-        return new SqlServerSession(connection, commandTimeout);
+        return new SqlServerSession(connection, new RowLimitRule(units), commandTimeout);
     }
 }

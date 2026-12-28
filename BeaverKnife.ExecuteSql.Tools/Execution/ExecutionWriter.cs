@@ -57,18 +57,24 @@ public sealed class ExecutionWriter : IAsyncDisposable
         }
     }
 
-    public async Task WriteResultAsync(DbDataReader reader, IReadOnlyList<ResultColumn> columns, Func<int, int, CellValue> readValue, CancellationToken cancellationToken)
+    public bool WriteResult(DbDataReader reader, IReadOnlyList<ResultColumn> columns, Func<int, int, CellValue> readValue, Func<bool> canStop, CancellationToken cancellationToken)
     {
         StartResult(columns);
         var cuts = new List<CutCell>();
-        var count = 0L;
         try
         {
-            while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+            while (reader.Read())
             {
-                if ((maxRows > 0) && (count == maxRows))
+                cancellationToken.ThrowIfCancellationRequested();
+                if ((maxRows > 0) && (rowCount >= maxRows))
                 {
-                    return;
+                    if ((rowCount == maxRows) && canStop())
+                    {
+                        return true;
+                    }
+
+                    rowCount++;
+                    continue;
                 }
 
                 var row = new string?[columns.Count];
@@ -84,15 +90,27 @@ public sealed class ExecutionWriter : IAsyncDisposable
 
                 AddRow(row, cuts);
                 cuts.Clear();
-                count++;
             }
 
             EndResult(true);
+            return false;
         }
         finally
         {
             EndResult(false);
         }
+    }
+
+    public void WriteValue(ResultColumn column, string value, bool isComplete)
+    {
+        StartResult([column]);
+        var cell = CellValue.FromText(value, maxCellLength);
+        if (value.Length > 0)
+        {
+            AddRow([cell.Text], cell.IsCut ? [new CutCell(0, 0, cell.Length)] : []);
+        }
+
+        EndResult(isComplete);
     }
 
     public void EndResult() => EndResult(true);
@@ -116,7 +134,7 @@ public sealed class ExecutionWriter : IAsyncDisposable
             if (isResultOpen)
             {
                 isResultOpen = false;
-                Write(new ResultSetEndEvent(resultCount - 1, rowCount, isComplete && !isResultBroken ? rowCount : null));
+                Write(new ResultSetEndEvent(resultCount - 1, maxRows > 0 ? Math.Min(rowCount, maxRows) : rowCount, isComplete && !isResultBroken ? rowCount : null));
             }
         }
     }

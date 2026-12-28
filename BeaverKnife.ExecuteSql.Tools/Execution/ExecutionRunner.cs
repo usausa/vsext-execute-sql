@@ -75,7 +75,7 @@ internal sealed class ExecutionRunner
         }
 
         changeDirectory(request.BaseDirectory);
-        var session = await engine.OpenAsync(request.ConnectionString, request.CommandTimeout, cancellationToken).ConfigureAwait(false);
+        var session = await engine.OpenAsync(request.ConnectionString, units, request.CommandTimeout, cancellationToken).ConfigureAwait(false);
         await using var sessionScope = session.ConfigureAwait(false);
         writer.Write(new StartEvent(request.Id, ProtocolVersion.Current, toolVersion, session.Server));
         watch.Restart();

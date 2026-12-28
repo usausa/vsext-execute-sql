@@ -37,6 +37,8 @@ internal sealed class BatchObserver : IDisposable
         command.StatementCompleted += OnStatementCompleted;
     }
 
+    public bool HasResultErrors { get; private set; }
+
     public void Dispose()
     {
         connection.InfoMessage -= OnInfoMessage;
@@ -47,6 +49,7 @@ internal sealed class BatchObserver : IDisposable
     {
         resultReader = reader;
         recordsAffected = reader.RecordsAffected;
+        HasResultErrors = false;
     }
 
     public void Write(SqlErrorCollection errors)
@@ -55,6 +58,7 @@ internal sealed class BatchObserver : IDisposable
         {
             if (error.Class > MaxInformationClass)
             {
+                HasResultErrors = true;
                 writer.Write(BatchError.Create(unit, error.Number, error.Message, error.Procedure, error.LineNumber));
             }
             else if (error.Number is not (DatabaseChanged or LanguageChanged))

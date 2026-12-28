@@ -1,11 +1,12 @@
 namespace BeaverKnife.ExecuteSql.Tools.SqlServer;
 
-using BeaverKnife.ExecuteSql.Core.Syntax;
 using BeaverKnife.ExecuteSql.Tools.Execution;
 
 internal static class SqlServerChangeFinder
 {
-    private static readonly HashSet<string> ReadKeywords =
+    private const string NextValue = "NEXT VALUE FOR";
+
+    public static readonly HashSet<string> ReadKeywords =
     [
         "SELECT", "WITH", "DECLARE", "SET", "PRINT", "USE", "IF", "ELSE", "WHILE", "BREAK", "CONTINUE", "GOTO", "RETURN", "BEGIN", "END", "SAVE", "COMMIT", "ROLLBACK",
         "OPEN", "FETCH", "CLOSE", "DEALLOCATE", "WAITFOR", "RAISERROR", "THROW"
@@ -27,10 +28,10 @@ internal static class SqlServerChangeFinder
 
     private static readonly HashSet<string> Modules = ["PROC", "PROCEDURE", "FUNCTION", "TRIGGER", "VIEW"];
 
-    public static IReadOnlyList<StatementChange> Find(ExecutionUnit unit)
+    public static IReadOnlyList<StatementChange> Find(ExecutionUnit unit) => Find(BatchWords.Read(unit).ToList());
+
+    public static IReadOnlyList<StatementChange> Find(List<string> words)
     {
-        var text = unit.Text;
-        var words = ReadWords(text).ToList();
         if (IsModule(words))
         {
             return [new StatementChange(words[0], false)];
@@ -53,7 +54,7 @@ internal static class SqlServerChangeFinder
 
             if ((words[i] == "NEXT") && (i + 2 < words.Count) && (words[i + 1] == "VALUE") && (words[i + 2] == "FOR"))
             {
-                changes.Add(new StatementChange("NEXT VALUE FOR", false));
+                changes.Add(new StatementChange(NextValue, false));
             }
 
             isStart = false;
@@ -62,12 +63,9 @@ internal static class SqlServerChangeFinder
         return changes;
     }
 
-    public static bool IsModule(ExecutionUnit unit) => IsModule(ReadWords(unit.Text).Take(4).ToList());
+    public static bool IsUnknown(string keyword) => !(ReadKeywords.Contains(keyword) || ChangeKeywords.Contains(keyword) || (keyword == NextValue));
 
-    private static IEnumerable<string> ReadWords(string text) => SqlScanner.Scan(text, SqlSyntax.SqlServer).Select(x => GetWord(text, x));
-
-    private static string GetWord(string text, SqlToken token) =>
-        token.Kind == SqlTokenKind.StringLiteral ? "'" : text[token.Start..token.End].ToUpperInvariant();
+    public static bool IsModule(ExecutionUnit unit) => IsModule(BatchWords.Read(unit).Take(4).ToList());
 
     private static bool IsModule(List<string> words)
     {

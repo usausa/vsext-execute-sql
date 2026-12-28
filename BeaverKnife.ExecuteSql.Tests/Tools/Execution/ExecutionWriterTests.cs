@@ -76,7 +76,7 @@ public sealed class ExecutionWriterTests
         });
         await using var readerScope = reader.ConfigureAwait(true);
 
-        await writer.WriteResultAsync(reader, Columns, static (_, _) => new CellValue("a", 1), TestContext.Current.CancellationToken);
+        writer.WriteResult(reader, Columns, static (_, _) => new CellValue("a", 1), static () => true, TestContext.Current.CancellationToken);
         writer.EndResult();
 
         Assert.Equal(["a", "a"], output.Values);
@@ -92,7 +92,7 @@ public sealed class ExecutionWriterTests
         var reader = new EndActionReader(2, () => writer.Write(new ErrorEvent("8134", "a")));
         await using var readerScope = reader.ConfigureAwait(true);
 
-        await writer.WriteResultAsync(reader, Columns, static (_, _) => new CellValue("a", 1), TestContext.Current.CancellationToken);
+        writer.WriteResult(reader, Columns, static (_, _) => new CellValue("a", 1), static () => true, TestContext.Current.CancellationToken);
 
         Assert.Equal([new ErrorEvent("8134", "a"), new ResultSetEndEvent(0, 2, null)], output.Events.TakeLast(2));
     }
@@ -116,6 +116,38 @@ public sealed class ExecutionWriterTests
         Assert.Equal(new ResultSetEndEvent(0, rows, total), output.Events.Last());
     }
 
+    [Theory]
+    [InlineData(3, 0, 3)]
+    [InlineData(3, 1, 1)]
+    [InlineData(3, 3, 3)]
+    [InlineData(250, 100, 100)]
+    [InlineData(250, 150, 150)]
+    public async Task RowsAfterLimitAreCounted(int count, int maxRows, int rows)
+    {
+        using var output = new FakeOutput();
+
+        await WriteAsync(output, count, row => row < rows ? row.ToString(CultureInfo.InvariantCulture) : throw new InvalidOperationException(), maxRows, false);
+
+        Assert.Equal(Enumerable.Range(0, rows).Select(static x => x.ToString(CultureInfo.InvariantCulture)), output.Values);
+        Assert.Equal(new ResultSetEndEvent(0, rows, count), output.Events.Last());
+    }
+
+    [Fact]
+    public async Task StopIsAskedOnce()
+    {
+        using var output = new FakeOutput();
+        var writer = new ExecutionWriter(output, 1, 0);
+        await using var writerScope = writer.ConfigureAwait(true);
+        var reader = new EndActionReader(5, static () => { });
+        await using var readerScope = reader.ConfigureAwait(true);
+        var count = 0;
+
+        writer.WriteResult(reader, Columns, static (_, _) => new CellValue("a", 1), () => ++count == 0, TestContext.Current.CancellationToken);
+
+        Assert.Equal(1, count);
+        Assert.Equal(new ResultSetEndEvent(0, 1, 5), output.Events.Last());
+    }
+
     [Fact]
     public async Task CutValuesHavePositionInGroup()
     {
@@ -128,7 +160,7 @@ public sealed class ExecutionWriterTests
             output.Events.OfType<RowsEvent>().SelectMany(static x => x.Cut.Select(y => (x.Rows[y.Row][y.Column], y.Length))));
     }
 
-    private static async Task WriteAsync(FakeOutput output, int count, Func<int, string?> readRow, int maxRows = 0, Func<int, long>? readLength = null)
+    private static async Task WriteAsync(FakeOutput output, int count, Func<int, string?> readRow, int maxRows = 0, bool canStop = true, Func<int, long>? readLength = null)
     {
         using var table = new DataTable();
         table.Columns.Add("a", typeof(int));
@@ -141,7 +173,7 @@ public sealed class ExecutionWriterTests
         await using var readerScope = reader.ConfigureAwait(true);
         var writer = new ExecutionWriter(output, maxRows, 0);
         await using var writerScope = writer.ConfigureAwait(true);
-        await writer.WriteResultAsync(reader, Columns, CreateReadValue(reader, readRow, readLength), TestContext.Current.CancellationToken).ConfigureAwait(true);
+        Assert.Equal(canStop && (maxRows > 0) && (count > maxRows), writer.WriteResult(reader, Columns, CreateReadValue(reader, readRow, readLength), () => canStop, TestContext.Current.CancellationToken));
     }
 
     private static Func<int, int, CellValue> CreateReadValue(DataTableReader reader, Func<int, string?> readRow, Func<int, long>? readLength) =>
