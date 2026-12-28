@@ -32,6 +32,9 @@ internal static class EventExamples
             new AffectedEvent(3000000000, "UPDATE"),
             """{"event":"affected","rows":3000000000,"statement":"UPDATE"}"""),
         (
+            new AffectedEvent(2, null),
+            """{"event":"affected","rows":2}"""),
+        (
             new MessageEvent(MessageSeverity.Info, "Done"),
             """{"event":"message","severity":"info","text":"Done"}"""),
         (

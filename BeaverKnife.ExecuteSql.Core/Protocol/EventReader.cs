@@ -20,7 +20,7 @@ public static class EventReader
             "resultSet" => new ResultSetEvent(root.ReadInt32("index"), root.ReadList("columns", ReadColumn)),
             "rows" => new RowsEvent(root.ReadInt32("index"), root.ReadList("rows", ReadRow)) { Cut = root.FindList("cut", ReadCut) ?? [] },
             "resultSetEnd" => new ResultSetEndEvent(root.ReadInt32("index"), root.ReadInt64("rows"), root.FindInt64("total")),
-            "affected" => new AffectedEvent(root.ReadInt64("rows"), root.ReadString("statement")),
+            "affected" => new AffectedEvent(root.ReadInt64("rows"), root.FindString("statement")),
             "message" => new MessageEvent(ProtocolNames.MessageSeverities.Find(root.ReadString("severity")) ?? MessageSeverity.Info, root.ReadString("text")),
             "error" => new ErrorEvent(root.FindString("code"), root.ReadString("text"))
             {

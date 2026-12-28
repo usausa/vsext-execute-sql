@@ -30,7 +30,7 @@ internal static class SqlServerChangeFinder
     public static IReadOnlyList<StatementChange> Find(ExecutionUnit unit)
     {
         var text = unit.Text;
-        var words = SqlScanner.Scan(text, SqlSyntax.SqlServer).Select(x => GetWord(text, x)).ToList();
+        var words = ReadWords(text).ToList();
         if (IsModule(words))
         {
             return [new StatementChange(words[0], false)];
@@ -61,6 +61,10 @@ internal static class SqlServerChangeFinder
 
         return changes;
     }
+
+    public static bool IsModule(ExecutionUnit unit) => IsModule(ReadWords(unit.Text).Take(4).ToList());
+
+    private static IEnumerable<string> ReadWords(string text) => SqlScanner.Scan(text, SqlSyntax.SqlServer).Select(x => GetWord(text, x));
 
     private static string GetWord(string text, SqlToken token) =>
         token.Kind == SqlTokenKind.StringLiteral ? "'" : text[token.Start..token.End].ToUpperInvariant();

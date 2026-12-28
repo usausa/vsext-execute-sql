@@ -56,7 +56,7 @@ public static class EventWriter
     public static void WriteContent(Utf8JsonWriter json, AffectedEvent affected)
     {
         json.WriteNumber("rows", affected.Rows);
-        json.WriteString("statement", affected.Statement);
+        WriteOptionalString(json, "statement", affected.Statement);
     }
 
     public static void WriteContent(Utf8JsonWriter json, MessageEvent message)

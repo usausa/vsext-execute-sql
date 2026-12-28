@@ -63,6 +63,40 @@ public sealed class ExecutionWriterTests
         Assert.Equal(new ResultSetEndEvent(0, 2, null), output.Events.Last());
     }
 
+    [Fact]
+    public async Task ResultIsClosedBeforeReadingEnds()
+    {
+        using var output = new FakeOutput();
+        var writer = new ExecutionWriter(output, 0, 0);
+        await using var writerScope = writer.ConfigureAwait(true);
+        var reader = new EndActionReader(2, () =>
+        {
+            writer.EndResult();
+            writer.Write(new AffectedEvent(5, null));
+        });
+        await using var readerScope = reader.ConfigureAwait(true);
+
+        await writer.WriteResultAsync(reader, Columns, static (_, _) => new CellValue("a", 1), TestContext.Current.CancellationToken);
+        writer.EndResult();
+
+        Assert.Equal(["a", "a"], output.Values);
+        Assert.Equal([new ResultSetEndEvent(0, 2, 2), new AffectedEvent(5, null)], output.Events.TakeLast(2));
+    }
+
+    [Fact]
+    public async Task ResultWithErrorHasNoTotal()
+    {
+        using var output = new FakeOutput();
+        var writer = new ExecutionWriter(output, 0, 0);
+        await using var writerScope = writer.ConfigureAwait(true);
+        var reader = new EndActionReader(2, () => writer.Write(new ErrorEvent("8134", "a")));
+        await using var readerScope = reader.ConfigureAwait(true);
+
+        await writer.WriteResultAsync(reader, Columns, static (_, _) => new CellValue("a", 1), TestContext.Current.CancellationToken);
+
+        Assert.Equal([new ErrorEvent("8134", "a"), new ResultSetEndEvent(0, 2, null)], output.Events.TakeLast(2));
+    }
+
     [Theory]
     [InlineData(3, 0, 3, 3L)]
     [InlineData(3, 1, 1, null)]

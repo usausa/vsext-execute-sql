@@ -48,7 +48,7 @@ public sealed class CliResultSchemaTests
     [InlineData("results/0/rows/0/0", "1")]
     [InlineData("affected/0/rows", null)]
     [InlineData("affected/0/rows", "-1")]
-    [InlineData("affected/0/statement", null)]
+    [InlineData("affected/0/statement", "1")]
     [InlineData("messages/0/severity", null)]
     [InlineData("messages/0/severity", "\"error\"")]
     [InlineData("messages/0/text", null)]

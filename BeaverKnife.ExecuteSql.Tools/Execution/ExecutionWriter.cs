@@ -27,6 +27,12 @@ public sealed class ExecutionWriter : IAsyncDisposable
 
     private int resultCount;
 
+    private long rowCount;
+
+    private bool isResultOpen;
+
+    private bool isResultBroken;
+
     internal ExecutionWriter(IExecutionOutput output, int maxRows, int maxCellLength)
     {
         this.output = output;
@@ -46,16 +52,16 @@ public sealed class ExecutionWriter : IAsyncDisposable
         {
             FlushRows();
             HasErrors |= value is ErrorEvent;
+            isResultBroken |= value is ErrorEvent;
             output.Write(value);
         }
     }
 
     public async Task WriteResultAsync(DbDataReader reader, IReadOnlyList<ResultColumn> columns, Func<int, int, CellValue> readValue, CancellationToken cancellationToken)
     {
-        var index = StartResult(columns);
+        StartResult(columns);
         var cuts = new List<CutCell>();
         var count = 0L;
-        long? total = null;
         try
         {
             while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
@@ -81,21 +87,37 @@ public sealed class ExecutionWriter : IAsyncDisposable
                 count++;
             }
 
-            total = count;
+            EndResult(true);
         }
         finally
         {
-            Write(new ResultSetEndEvent(index, count, total));
+            EndResult(false);
         }
     }
 
-    private int StartResult(IReadOnlyList<ResultColumn> columns)
+    public void EndResult() => EndResult(true);
+
+    private void StartResult(IReadOnlyList<ResultColumn> columns)
     {
         lock (sync)
         {
-            var index = resultCount++;
-            Write(new ResultSetEvent(index, columns));
-            return index;
+            Write(new ResultSetEvent(resultCount, columns));
+            resultCount++;
+            rowCount = 0;
+            isResultOpen = true;
+            isResultBroken = false;
+        }
+    }
+
+    private void EndResult(bool isComplete)
+    {
+        lock (sync)
+        {
+            if (isResultOpen)
+            {
+                isResultOpen = false;
+                Write(new ResultSetEndEvent(resultCount - 1, rowCount, isComplete && !isResultBroken ? rowCount : null));
+            }
         }
     }
 
@@ -109,6 +131,7 @@ public sealed class ExecutionWriter : IAsyncDisposable
             }
 
             pendingRows.Add(row);
+            rowCount++;
             if (pendingRows.Count == MaxPendingRows)
             {
                 FlushRows();

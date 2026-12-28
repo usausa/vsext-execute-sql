@@ -167,20 +167,9 @@ internal sealed class SqliteSession : IDatabaseSession
     private static CellValue ReadValue(SqliteDataReader reader, int ordinal, int maxLength) => raw.sqlite3_column_type(reader.Handle, ordinal) switch
     {
         raw.SQLITE_NULL => default,
-        raw.SQLITE_BLOB => ReadBlob(raw.sqlite3_column_blob(reader.Handle, ordinal), maxLength),
+        raw.SQLITE_BLOB => CellValue.FromBytes(raw.sqlite3_column_blob(reader.Handle, ordinal), maxLength),
         _ => ReadText(reader, ordinal, maxLength)
     };
-
-    private static CellValue ReadBlob(ReadOnlySpan<byte> value, int maxLength)
-    {
-        var part = value[..Math.Min(value.Length, maxLength / 2)];
-        var text = String.Create(2 + (2 * part.Length), part, static (buffer, source) =>
-        {
-            "0x".CopyTo(buffer);
-            Convert.TryToHexString(source, buffer[2..], out _);
-        });
-        return new CellValue(text.Length > maxLength ? text[..maxLength] : text, 2 + (2L * value.Length));
-    }
 
     private static CellValue ReadText(SqliteDataReader reader, int ordinal, int maxLength)
     {

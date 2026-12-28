@@ -25,6 +25,12 @@
   </ItemGroup>
 
   <ItemGroup>
+    <RuntimeHostConfigurationOption Include="Switch.Microsoft.Data.SqlClient.EnableAppConfig" Value="false" Trim="true" />
+    <RuntimeHostConfigurationOption Include="Switch.Microsoft.Data.SqlClient.EnableAzureExtensionDiscovery" Value="false" Trim="true" />
+    <IlcArg Include="--substitution:$(MSBuildProjectDirectory)\SqlClient.Substitutions.xml" />
+  </ItemGroup>
+
+  <ItemGroup>
     <InternalsVisibleTo Include="BeaverKnife.ExecuteSql.Tests" />
   </ItemGroup>
 

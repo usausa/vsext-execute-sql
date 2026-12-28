@@ -43,10 +43,10 @@
     },
     "affected": {
       "type": "object",
-      "required": [ "rows", "statement" ],
+      "required": [ "rows" ],
       "properties": {
         "rows": { "$ref": "#/$defs/nonNegativeInteger" },
-        "statement": { "type": "string" }
+        "statement": { "type": "string", "description": "Keyword of the statement. Not written when it is unknown." }
       }
     },
     "message": {

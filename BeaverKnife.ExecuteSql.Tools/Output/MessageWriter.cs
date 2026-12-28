@@ -39,5 +39,5 @@ internal sealed class MessageWriter
     }
 
     private string FormatLocation(ErrorEvent error) =>
-        error.Line is null ? string.Empty : $"{sourceName}({error.Line},{error.Column}): ";
+        error.Line is null ? string.Empty : $"{sourceName}({error.Line}{(error.Column is null ? string.Empty : $",{error.Column}")}): ";
 }

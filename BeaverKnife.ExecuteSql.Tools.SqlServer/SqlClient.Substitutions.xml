@@ -1,0 +1,25 @@
+<linker>
+  <assembly fullname="Microsoft.Data.SqlClient">
+    <type fullname="Microsoft.Data.SqlClient.SqlConnection">
+      <method signature="System.Void CheckGetExtendedUDTInfo(Microsoft.Data.SqlClient.Parser.Tokens.TdsTypeInfo,System.Boolean)" body="stub" />
+    </type>
+    <type fullname="Microsoft.Data.SqlClient.Server.SerializationHelperSql9">
+      <method signature="System.Int32 SizeInBytes(System.Object)" body="remove" />
+      <method signature="System.Void Serialize(System.IO.Stream,System.Object)" body="remove" />
+    </type>
+    <type fullname="Microsoft.Data.SqlClient.Server.BinaryOrderedUdtNormalizer">
+      <method signature="System.Void .ctor(System.Type)" body="remove" />
+      <method signature="System.Void DeNormalize(System.Reflection.FieldInfo,System.Object,System.IO.Stream)" body="remove" />
+    </type>
+    <type fullname="Microsoft.Data.SqlClient.Server.SmiMetaData">
+      <method signature="System.Type get_Type()" body="remove" />
+    </type>
+    <type fullname="Microsoft.Data.SqlClient.Server.MetaDataUtilsSmi">
+      <method signature="Microsoft.Data.SqlClient.Server.SmiExtendedMetaData SqlMetaDataToSmiExtendedMetaData(Microsoft.Data.SqlClient.Server.SqlMetaData)" body="remove" />
+    </type>
+    <type fullname="Microsoft.Data.SqlClient.Server.ValueUtilsSmi">
+      <method signature="System.Object GetUdt_LengthChecked(Microsoft.Data.SqlClient.Server.ITypedGettersV3,System.Int32,Microsoft.Data.SqlClient.Server.SmiMetaData)" body="remove" />
+      <method signature="System.Object NullUdtInstance(Microsoft.Data.SqlClient.Server.SmiMetaData)" body="remove" />
+    </type>
+  </assembly>
+</linker>

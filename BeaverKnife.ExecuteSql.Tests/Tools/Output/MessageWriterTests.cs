@@ -18,6 +18,7 @@ public sealed class MessageWriterTests
         { new MessageEvent(MessageSeverity.Warning, "a"), "warning: a" },
         { new ErrorEvent("42601", "a") { Line = 3, Column = 8 }, "Sql/query.sql(3,8): error 42601: a" },
         { new ErrorEvent(null, "a") { Line = 1, Column = 2 }, "Sql/query.sql(1,2): error: a" },
+        { new ErrorEvent("102", "a") { Line = 3 }, "Sql/query.sql(3): error 102: a" },
         { new ErrorEvent("14", "a"), "error 14: a" },
         { new ErrorEvent(null, "a"), "error: a" },
         { new EndEvent(ExecutionStatus.Canceled, 1), "Canceled." }

@@ -45,14 +45,12 @@ internal sealed class SqliteEngine : IDatabaseEngine
 
     public IReadOnlyList<StatementChange> FindChanges(ExecutionUnit unit) => SqliteChangeFinder.Find(unit) is { } change ? [change] : [];
 
-    public DatabaseTarget GetTarget(string connectionString) => new(new SqliteConnectionStringBuilder(connectionString).DataSource, null);
+    public DatabaseTarget GetTarget(string connectionString) => new(ConnectionStringReader.Read<SqliteConnectionStringBuilder>(connectionString).DataSource, null);
 
     public async Task<IDatabaseSession> OpenAsync(string connectionString, int commandTimeout, CancellationToken cancellationToken)
     {
-        var builder = new SqliteConnectionStringBuilder(connectionString)
-        {
-            Pooling = false
-        };
+        var builder = ConnectionStringReader.Read<SqliteConnectionStringBuilder>(connectionString);
+        builder.Pooling = false;
         if (!builder.ShouldSerialize("Mode"))
         {
             builder.Mode = SqliteOpenMode.ReadWrite;
