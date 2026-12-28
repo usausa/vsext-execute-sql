@@ -35,6 +35,8 @@ public sealed class ExtensionEntrypoint : Extension
         serviceCollection.AddSingleton<IDocumentService, DocumentService>();
         serviceCollection.AddSingleton<OpenDocuments>();
         serviceCollection.AddSingleton<DocumentEventsListener>();
+        serviceCollection.AddSingleton<ISolutionService, SolutionService>();
+        serviceCollection.AddSingleton<ConfigurationLocator>();
         serviceCollection.AddSingleton<ConnectionList>();
         serviceCollection.AddSingleton<SqlExecutor>();
     }

@@ -54,6 +54,9 @@ internal sealed class ResultModel : NotifyPropertyChangedObject
     [DataMember]
     public string SetupTitle { get; set => SetProperty(ref field, value); } = string.Empty;
 
+    [DataMember]
+    public string SetupIcon { get; set => SetProperty(ref field, value); } = "KnownMonikers.Download";
+
     public IReadOnlyList<MessageRow> Messages => messages.Rows;
 
     public IEnumerable<TableTab> Tables => Tabs.OfType<TableTab>();

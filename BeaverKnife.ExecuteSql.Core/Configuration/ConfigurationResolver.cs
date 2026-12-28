@@ -31,6 +31,6 @@ public static class ConfigurationResolver
         return new ResolvedConfiguration(directory, settings, errors.OrderBy(static x => x.Path, StringComparer.Ordinal).ThenBy(static x => x.Line).ToList());
     }
 
-    private static string[] GetPaths(string directory) =>
+    public static IReadOnlyList<string> GetPaths(string directory) =>
         [Path.Combine(directory, ConfigurationKeys.FileName), Path.Combine(directory, ConfigurationKeys.UserFileName)];
 }

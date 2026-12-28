@@ -8,9 +8,19 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <PackageReference Include="Microsoft.VisualStudio.Extensibility.Framework" Version="18.12.1603" GeneratePathProperty="true" />
     <PackageReference Include="Microsoft.VisualStudio.Extensibility.Sdk" Version="18.12.1603" />
     <PackageReference Include="Microsoft.VisualStudio.Extensibility.Build" Version="18.12.1606" />
     <PackageReference Include="Microsoft.VSSDK.BuildTools" Version="18.12.1606" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Reference Include="Microsoft.VisualStudio.Shell.15.0">
+      <HintPath>$(PkgMicrosoft_VisualStudio_Extensibility_Framework)/lib/$(TargetFramework)/design/Microsoft.VisualStudio.Shell.15.0.dll</HintPath>
+      <Aliases>DesignTime</Aliases>
+      <ExternallyResolved>true</ExternallyResolved>
+      <Private>false</Private>
+    </Reference>
   </ItemGroup>
 
   <ItemGroup>

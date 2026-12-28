@@ -1,9 +1,7 @@
 namespace BeaverKnife.ExecuteSql.VisualStudio.Execution;
 
 using System.ComponentModel;
-using System.Diagnostics;
 using System.Globalization;
-using System.Text;
 
 internal sealed class ToolInstaller
 {
@@ -52,30 +50,6 @@ internal sealed class ToolInstaller
     private static string FormatFailure(string commandLine, int exitCode, string output) =>
         String.Create(CultureInfo.InvariantCulture, $"'{commandLine}' failed with exit code {exitCode}.{Environment.NewLine}{output}").TrimEnd();
 
-    private async Task<(int ExitCode, string Output)> ExecuteAsync(IEnumerable<string> arguments, CancellationToken cancellationToken)
-    {
-        using var process = new Process();
-        process.StartInfo = CreateStartInfo(arguments);
-        process.Start();
-        var registration = cancellationToken.Register(process.Terminate);
-        await using (registration.ConfigureAwait(false))
-        {
-            var output = process.StandardOutput.ReadToEndAsync(CancellationToken.None);
-            var error = process.StandardError.ReadToEndAsync(CancellationToken.None);
-            var text = $"{await output.ConfigureAwait(false)}{await error.ConfigureAwait(false)}".Trim();
-            await process.WaitForExitAsync(CancellationToken.None).ConfigureAwait(false);
-            cancellationToken.ThrowIfCancellationRequested();
-            return (process.ExitCode, text);
-        }
-    }
-
-    private ProcessStartInfo CreateStartInfo(IEnumerable<string> arguments) => new(dotnetPath, arguments)
-    {
-        CreateNoWindow = true,
-        WorkingDirectory = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
-        RedirectStandardOutput = true,
-        RedirectStandardError = true,
-        StandardOutputEncoding = Encoding.UTF8,
-        StandardErrorEncoding = Encoding.UTF8
-    };
+    private Task<(int ExitCode, string Output)> ExecuteAsync(IEnumerable<string> arguments, CancellationToken cancellationToken) =>
+        ProcessRunner.RunAsync(dotnetPath, arguments, Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), cancellationToken);
 }

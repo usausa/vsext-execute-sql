@@ -23,13 +23,15 @@ internal sealed class SqlExecutor
 
     private readonly ConnectionList connections;
 
+    private readonly ConfigurationLocator locator;
+
     private readonly ToolInstaller installer = new();
 
     private readonly Lock sync = new();
 
     private CancellationTokenSource? cancellation;
 
-    private volatile ToolSetup? setup;
+    private volatile Func<IClientContext, Task>? setup;
 
     private int isRunning;
 
@@ -37,10 +39,11 @@ internal sealed class SqlExecutor
 
     private volatile bool restoresFocus;
 
-    public SqlExecutor(OpenDocuments documents, ConnectionList connections)
+    public SqlExecutor(OpenDocuments documents, ConnectionList connections, ConfigurationLocator locator)
     {
         this.documents = documents;
         this.connections = connections;
+        this.locator = locator;
         connections.SaveFailed = x => ShowErrors([ConfigurationLoader.CreateError(x)]);
         Model = new ResultModel(
             connections,
@@ -54,14 +57,15 @@ internal sealed class SqlExecutor
                 Cancel();
                 return Task.CompletedTask;
             }),
-            new AsyncCommand((_, context, _) =>
-            {
-                Start(context, false, setup);
-                return Task.CompletedTask;
-            }),
-            new AsyncCommand((parameter, context, cancellationToken) => OpenAsync(parameter as MessageRow, context, cancellationToken)),
+            new AsyncCommand((_, context, _) => setup?.Invoke(context) ?? Task.CompletedTask),
+            new AsyncCommand((parameter, context, cancellationToken) => OpenAsync((parameter as MessageRow)?.Location, context, cancellationToken)),
             new AsyncCommand((parameter, _, cancellationToken) => CopyAsync(parameter as TableTab, cancellationToken)),
             new AsyncCommand((parameter, context, cancellationToken) => ChangeVisibilityAsync(parameter is true, context, cancellationToken)));
+        connections.Warned = x =>
+        {
+            ShowWarning(x);
+            Model.SelectMessages();
+        };
     }
 
     public ResultModel Model { get; }
@@ -82,14 +86,16 @@ internal sealed class SqlExecutor
         try
         {
             var errors = new List<ExecutionError>();
+            var warnings = new List<string>();
             var source = await ReadSourceAsync(context, errors).ConfigureAwait(false);
-            var target = source is null ? null : await FindTargetAsync(source, context, errors).ConfigureAwait(false);
+            var target = source is null ? null : await FindTargetAsync(source, context, errors, warnings).ConfigureAwait(false);
             if ((target is null) && (errors.Count == 0))
             {
                 return;
             }
 
             Model.Clear();
+            warnings.ForEach(ShowWarning);
             var window = ShowResultsAsync(context, isFromEditor);
             if ((source is not null) && (target is not null))
             {
@@ -97,7 +103,13 @@ internal sealed class SqlExecutor
             }
 
             AddErrors(errors);
+            if (warnings.Count > 0)
+            {
+                Model.SelectMessages();
+            }
+
             await window.ConfigureAwait(false);
+            await HandleErrorsAsync(source?.Path, context, errors).ConfigureAwait(false);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
@@ -121,29 +133,36 @@ internal sealed class SqlExecutor
         return source;
     }
 
-    private async Task<ExecutionTarget?> FindTargetAsync(SqlSource source, IClientContext context, List<ExecutionError> errors)
+    private async Task<ExecutionTarget?> FindTargetAsync(SqlSource source, IClientContext context, List<ExecutionError> errors, List<string> warnings)
     {
-        if (ConfigurationLoader.Load(source.Path, errors) is not { } configuration)
+        var directory = await locator.GetDirectoryAsync(source.Path).ConfigureAwait(false);
+        if (ConfigurationLoader.Load(directory, errors) is not { } configuration)
         {
             return null;
         }
 
         connections.Show(configuration);
-        var connection = configuration.Settings.FindConnection() ?? await SelectConnectionAsync(context, configuration, errors, CancellationToken.None).ConfigureAwait(false);
+        var connection = configuration.Settings.FindConnection() ?? await SelectConnectionAsync(context, configuration, errors, warnings, CancellationToken.None).ConfigureAwait(false);
         return connection is null ? null : ExecutionTarget.Create(configuration, connection, errors);
     }
 
-    private async Task<ConnectionSettings?> SelectConnectionAsync(IClientContext context, ConnectionConfiguration configuration, List<ExecutionError> errors, CancellationToken cancellationToken)
+    private async Task<ConnectionSettings?> SelectConnectionAsync(IClientContext context, ConnectionConfiguration configuration, List<ExecutionError> errors, List<string> warnings, CancellationToken cancellationToken)
     {
         if (await ConnectionDialog.ShowAsync(context, configuration, cancellationToken).ConfigureAwait(false) is not { } connection)
         {
             return null;
         }
 
-        if (SelectionWriter.Write(configuration.Directory, connection.Name) is { } error)
+        var (error, isCreated) = SelectionSaver.Save(configuration.Directory, connection.Name);
+        if (error is not null)
         {
             errors.Add(ConfigurationLoader.CreateError(error));
             return null;
+        }
+
+        if (isCreated && (await SelectionSaver.FindWarningAsync(configuration.Directory).ConfigureAwait(false) is { } text))
+        {
+            warnings.Add(text);
         }
 
         connections.Show(configuration with { Settings = configuration.Settings with { SelectedConnection = connection.Name } });
@@ -213,9 +232,19 @@ internal sealed class SqlExecutor
 
     private void OfferSetup(ToolSetup value)
     {
-        setup = value;
-        Model.AddMessage(new MessageRow(MessageKind.Information, $"Select '{value.Title}' to run '{value.CommandLine}'."));
-        Model.SetupTitle = value.Title;
+        Offer(value.Title, "KnownMonikers.Download", $"Select '{value.Title}' to run '{value.CommandLine}'.", x =>
+        {
+            Start(x, false, value);
+            return Task.CompletedTask;
+        });
+    }
+
+    private void Offer(string title, string icon, string text, Func<IClientContext, Task> action)
+    {
+        setup = action;
+        Model.AddMessage(new MessageRow(MessageKind.Information, text));
+        Model.SetupIcon = icon;
+        Model.SetupTitle = title;
     }
 
     private async Task<T> RunAsync<T>(Func<CancellationToken, Task<T>> action, string progress, string target)
@@ -285,22 +314,76 @@ internal sealed class SqlExecutor
         }
     }
 
+    private void ShowWarning(string text)
+    {
+        Model.AddMessage(new MessageRow(MessageKind.Warning, text));
+    }
+
+    private Task HandleErrorsAsync(string? sqlPath, IClientContext context, List<ExecutionError> errors)
+    {
+        if ((sqlPath is not null) && errors.Exists(static x => x.Action == ErrorAction.CreateConfiguration))
+        {
+            return OfferConfigurationAsync(sqlPath);
+        }
+
+        if (errors.Find(static x => x.Action == ErrorAction.OpenFile) is { } error)
+        {
+            restoresFocus = false;
+            return OpenAsync(error.Location, context, CancellationToken.None);
+        }
+
+        return Task.CompletedTask;
+    }
+
+    private async Task OfferConfigurationAsync(string sqlPath)
+    {
+        if (await locator.FindNewDirectoryAsync(sqlPath).ConfigureAwait(false) is not { } directory)
+        {
+            Model.AddMessage(new MessageRow(MessageKind.Information, "Save the SQL file or open a solution, and execute it again to create a configuration file."));
+            return;
+        }
+
+        var path = Path.Combine(directory, ConfigurationKeys.FileName);
+        Offer("Create", "KnownMonikers.NewDocument", $"Select 'Create' to create '{path}'.", x => CreateConfigurationAsync(path, x));
+    }
+
+    private async Task CreateConfigurationAsync(string path, IClientContext context)
+    {
+        Model.Clear();
+        try
+        {
+            await ConfigurationTemplate.WriteAsync(path).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            AddErrors([new ExecutionError(ex.Message)]);
+            return;
+        }
+
+        Model.AddMessage(new MessageRow(MessageKind.Information, $"'{path}' was created. Add a connection and execute the SQL again."));
+        await OpenAsync(new FileLocation(path, 1, 1), context, CancellationToken.None).ConfigureAwait(false);
+    }
+
     public async Task ChangeConnectionAsync(IClientContext context, CancellationToken cancellationToken)
     {
         var errors = new List<ExecutionError>();
-        if (SqlSourceReader.FindEditor(context, out var error) is not { } editor)
+        var warnings = new List<string>();
+        var editor = SqlSourceReader.FindEditor(context, out var error);
+        if (editor is null)
         {
             errors.Add(new ExecutionError(error!));
         }
-        else if (ConfigurationLoader.Load(editor.FilePath, errors) is { } configuration)
+        else if (ConfigurationLoader.Load(await locator.GetDirectoryAsync(editor.FilePath).ConfigureAwait(false), errors) is { } configuration)
         {
-            await SelectConnectionAsync(context, configuration, errors, cancellationToken).ConfigureAwait(false);
+            await SelectConnectionAsync(context, configuration, errors, warnings, cancellationToken).ConfigureAwait(false);
         }
 
-        if (errors.Count > 0)
+        if ((errors.Count > 0) || (warnings.Count > 0))
         {
+            warnings.ForEach(ShowWarning);
             ShowErrors(errors);
             await ShowResultsAsync(context, true).ConfigureAwait(false);
+            await HandleErrorsAsync(editor?.FilePath, context, errors).ConfigureAwait(false);
         }
     }
 
@@ -324,34 +407,32 @@ internal sealed class SqlExecutor
     public static Task ShowWindowAsync(IClientContext context, bool activate, CancellationToken cancellationToken) =>
         context.Extensibility.Shell().ShowToolWindowAsync<ResultWindow>(activate, cancellationToken);
 
-    private Task ChangeVisibilityAsync(bool isVisible, IClientContext context, CancellationToken cancellationToken)
+    private async Task ChangeVisibilityAsync(bool isVisible, IClientContext context, CancellationToken cancellationToken)
     {
         isWindowVisible = isVisible;
         if (isVisible)
         {
-            RefreshConnections(context);
+            await RefreshConnectionsAsync(context).ConfigureAwait(false);
         }
 
-        if (!isVisible || !restoresFocus)
+        if (isVisible && restoresFocus)
         {
-            return Task.CompletedTask;
+            restoresFocus = false;
+            await EditorFocus.RestoreAsync(context, cancellationToken).ConfigureAwait(false);
         }
-
-        restoresFocus = false;
-        return EditorFocus.RestoreAsync(context, cancellationToken);
     }
 
-    private void RefreshConnections(IClientContext context)
+    private async Task RefreshConnectionsAsync(IClientContext context)
     {
         if (ActiveEditor.Find(context) is { IsSql: true, IsSelected: true } editor)
         {
-            connections.Refresh(editor.FilePath);
+            connections.Refresh(await locator.GetDirectoryAsync(editor.FilePath).ConfigureAwait(false));
         }
     }
 
-    private static async Task OpenAsync(MessageRow? row, IClientContext context, CancellationToken cancellationToken)
+    private static async Task OpenAsync(FileLocation? location, IClientContext context, CancellationToken cancellationToken)
     {
-        if (row?.Location is not { } location)
+        if (location is null)
         {
             return;
         }

@@ -13,12 +13,14 @@ internal sealed class ConnectionList
 
     public Action<ConfigurationError>? SaveFailed { get; set; }
 
+    public Action<string>? Warned { get; set; }
+
     [DataMember]
     public ObservableList<ConnectionChoices> Choices { get; } = [];
 
-    public void Refresh(string sqlPath)
+    public void Refresh(string directory)
     {
-        Show(ConfigurationLoader.Load(sqlPath, []));
+        Show(ConfigurationLoader.Load(directory, []));
     }
 
     public void Show(ConnectionConfiguration? configuration)
@@ -44,12 +46,26 @@ internal sealed class ConnectionList
 
     private bool Save(string directory, string name)
     {
-        if (SelectionWriter.Write(directory, name) is not { } error)
+        var (error, isCreated) = SelectionSaver.Save(directory, name);
+        if (error is not null)
         {
-            return true;
+            SaveFailed?.Invoke(error);
+            return false;
         }
 
-        SaveFailed?.Invoke(error);
-        return false;
+        if (isCreated)
+        {
+            _ = WarnAsync(directory);
+        }
+
+        return true;
+    }
+
+    private async Task WarnAsync(string directory)
+    {
+        if (await SelectionSaver.FindWarningAsync(directory).ConfigureAwait(false) is { } text)
+        {
+            Warned?.Invoke(text);
+        }
     }
 }

@@ -9,7 +9,7 @@ public sealed class ExecutionPresenterTests
 {
     private const string FilePath = @"C:\App\query.sql";
 
-    private readonly ResultModel model = new SqlExecutor(new OpenDocuments(new FakeDocumentService()), new ConnectionList()).Model;
+    private readonly ResultModel model = new SqlExecutor(new OpenDocuments(new FakeDocumentService()), new ConnectionList(), new ConfigurationLocator(new FakeSolutionService())).Model;
 
     private readonly ExecutionPresenter presenter;
 

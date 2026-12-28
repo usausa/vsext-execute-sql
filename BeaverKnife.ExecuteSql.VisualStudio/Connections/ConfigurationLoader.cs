@@ -6,12 +6,11 @@ using BeaverKnife.ExecuteSql.VisualStudio.Execution;
 
 internal static class ConfigurationLoader
 {
-    public static ConnectionConfiguration? Load(string sqlPath, List<ExecutionError> errors)
+    public static ConnectionConfiguration? Load(string directory, List<ExecutionError> errors)
     {
-        var directory = Path.GetDirectoryName(sqlPath)!;
         if (ConfigurationResolver.Find(directory) is not { } root)
         {
-            errors.Add(new ExecutionError($"No configuration file was found in '{directory}' or its parent directories. Create '{ConfigurationKeys.FileName}'."));
+            errors.Add(new ExecutionError($"No configuration file was found in '{directory}' or its parent directories.", Action: ErrorAction.CreateConfiguration));
             return null;
         }
 
@@ -24,7 +23,8 @@ internal static class ConfigurationLoader
 
         if (settings.Connections.Count == 0)
         {
-            errors.Add(new ExecutionError($"There is no connection. Add one to '{ConfigurationKeys.Connections}' in '{Path.Combine(root, ConfigurationKeys.FileName)}'."));
+            var path = ConfigurationResolver.GetPaths(root).First(File.Exists);
+            errors.Add(new ExecutionError($"There is no connection. Add one to '{ConfigurationKeys.Connections}' in '{path}'.", new FileLocation(path, 1, 1), ErrorAction.OpenFile));
             return null;
         }
 

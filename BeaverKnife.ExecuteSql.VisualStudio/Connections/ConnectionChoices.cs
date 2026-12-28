@@ -41,7 +41,7 @@ internal sealed class ConnectionChoices : NotifyPropertyChangedObject
             }
             else
             {
-                RaiseNotifyPropertyChangedEvent(nameof(SelectedIndex));
+                RaiseNotifyPropertyChangedEvent();
             }
         }
     }

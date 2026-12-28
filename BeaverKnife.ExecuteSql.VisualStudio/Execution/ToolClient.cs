@@ -36,12 +36,7 @@ internal sealed class ToolClient
         var termination = limit.Token.Register(process.Terminate);
         await using (termination.ConfigureAwait(false))
         {
-            var registration = cancellationToken.Register(() => limit.CancelAfter(StopTimeout));
-            await using (registration.ConfigureAwait(false))
-            {
-                var outcome = await ExecuteAsync(process, request, cancellationToken).ConfigureAwait(false);
-                return outcome with { IsTerminated = limit.IsCancellationRequested };
-            }
+            return await ExecuteAsync(process, request, limit, cancellationToken).ConfigureAwait(false);
         }
     }
 
@@ -69,6 +64,16 @@ internal sealed class ToolClient
         }
 
         return info;
+    }
+
+    private async Task<ToolOutcome> ExecuteAsync(Process process, ExecuteRequest request, CancellationTokenSource limit, CancellationToken cancellationToken)
+    {
+        var registration = cancellationToken.Register(() => limit.CancelAfter(StopTimeout));
+        await using (registration.ConfigureAwait(false))
+        {
+            var outcome = await ExecuteAsync(process, request, cancellationToken).ConfigureAwait(false);
+            return outcome with { IsTerminated = limit.IsCancellationRequested };
+        }
     }
 
     private async Task<ToolOutcome> ExecuteAsync(Process process, ExecuteRequest request, CancellationToken cancellationToken)

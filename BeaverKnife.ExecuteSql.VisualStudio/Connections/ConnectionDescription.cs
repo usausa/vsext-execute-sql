@@ -10,16 +10,7 @@ internal static class ConnectionDescription
 
     public static string Create(string connectionString)
     {
-        var builder = new DbConnectionStringBuilder();
-        try
-        {
-            builder.ConnectionString = connectionString;
-        }
-        catch (ArgumentException)
-        {
-            return string.Empty;
-        }
-
+        var builder = new DbConnectionStringBuilder { ConnectionString = connectionString };
         return String.Join(" / ", new[] { FindValue(builder, ServerKeys), FindValue(builder, DatabaseKeys) }.Where(static x => !String.IsNullOrEmpty(x)));
     }
 

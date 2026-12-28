@@ -32,7 +32,23 @@ public sealed class ConfigurationLoaderTests : IDisposable
         var path = directory.Write(ConfigurationKeys.FileName, "{}");
 
         Assert.Null(Load());
-        Assert.Equal([new ExecutionError($"There is no connection. Add one to 'connections' in '{path}'.")], errors);
+        Assert.Equal([new ExecutionError($"There is no connection. Add one to 'connections' in '{path}'.", new FileLocation(path, 1, 1), ErrorAction.OpenFile)], errors);
+    }
+
+    [Fact]
+    public void UserFileIsOpenedWithoutSharedFile()
+    {
+        var path = directory.Write(ConfigurationKeys.UserFileName, "{}");
+
+        Assert.Null(Load());
+        Assert.Equal(path, Assert.Single(errors).Location?.Path);
+    }
+
+    [Fact]
+    public void MissingFileCanBeCreated()
+    {
+        Assert.Null(Load());
+        Assert.Equal([new ExecutionError($"No configuration file was found in '{directory.Path}' or its parent directories.", Action: ErrorAction.CreateConfiguration)], errors);
     }
 
     [Fact]
@@ -45,5 +61,5 @@ public sealed class ConfigurationLoaderTests : IDisposable
     }
 
     private ConnectionConfiguration? Load() =>
-        ConfigurationLoader.Load(Path.Combine(directory.Path, "query.sql"), errors);
+        ConfigurationLoader.Load(directory.Path, errors);
 }

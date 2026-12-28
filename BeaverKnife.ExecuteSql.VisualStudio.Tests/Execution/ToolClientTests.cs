@@ -12,6 +12,8 @@ public sealed class ToolClientTests : IDisposable
 
     private readonly CancellationTokenSource source = new();
 
+    private TimeSpan stopTimeout = TimeSpan.FromSeconds(30);
+
     public void Dispose()
     {
         source.Dispose();
@@ -138,6 +140,7 @@ public sealed class ToolClientTests : IDisposable
     [Fact]
     public async Task UnresponsiveToolIsTerminated()
     {
+        stopTimeout = TimeSpan.FromSeconds(0.5);
         await source.CancelAsync();
         var stopwatch = Stopwatch.StartNew();
 
@@ -153,7 +156,7 @@ public sealed class ToolClientTests : IDisposable
     private Task<ToolOutcome> RunAsync(string script, Action<ExecutionEvent> receive, Func<CancellationToken, Task<bool>>? confirm = null, string request = "SELECT 1")
     {
         var path = directory.Write("tool.cmd", $"@echo off\r\n{script}\r\n");
-        var client = new ToolClient(path, receive, (_, token) => confirm is null ? Task.FromResult(false) : confirm(token)) { StopTimeout = TimeSpan.FromSeconds(0.5) };
+        var client = new ToolClient(path, receive, (_, token) => confirm is null ? Task.FromResult(false) : confirm(token)) { StopTimeout = stopTimeout };
         var value = new ExecuteRequest
         {
             Id = 1,

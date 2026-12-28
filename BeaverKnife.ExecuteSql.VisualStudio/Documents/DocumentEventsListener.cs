@@ -10,10 +10,13 @@ internal sealed class DocumentEventsListener : IDocumentEventsListener
 
     private readonly ConnectionList connections;
 
-    public DocumentEventsListener(OpenDocuments documents, ConnectionList connections)
+    private readonly ConfigurationLocator locator;
+
+    public DocumentEventsListener(OpenDocuments documents, ConnectionList connections, ConfigurationLocator locator)
     {
         this.documents = documents;
         this.connections = connections;
+        this.locator = locator;
     }
 
     public void Dispose()
@@ -38,10 +41,9 @@ internal sealed class DocumentEventsListener : IDocumentEventsListener
 
     public Task SavedAsync(DocumentEventArgs e, CancellationToken token) => Task.CompletedTask;
 
-    public Task ShownAsync(DocumentEventArgs e, CancellationToken token)
+    public async Task ShownAsync(DocumentEventArgs e, CancellationToken token)
     {
-        connections.Refresh(e.Moniker.LocalPath);
-        return Task.CompletedTask;
+        connections.Refresh(await locator.GetDirectoryAsync(e.Moniker.LocalPath).ConfigureAwait(false));
     }
 
     public Task HiddenAsync(DocumentEventArgs e, CancellationToken token) => Task.CompletedTask;

@@ -53,11 +53,25 @@ public sealed class ConnectionListTests : IDisposable
     public void SelectionIsSaved()
     {
         directory.Write(ConfigurationKeys.FileName, TwoConnections);
+        directory.Write(ConfigurationKeys.UserFileName, "{}");
         Refresh();
         list.Choices[0].SelectedIndex = 1;
 
         Assert.Equal("prod", ConfigurationResolver.Resolve(directory.Path).Settings?.SelectedConnection);
         Assert.Equal(1, list.Choices[0].SelectedIndex);
+    }
+
+    [Fact]
+    public async Task CreatedFileInGitIsWarned()
+    {
+        var warning = new TaskCompletionSource<string>();
+        list.Warned = warning.SetResult;
+        await directory.InitializeGitAsync("!*.user");
+        directory.Write(ConfigurationKeys.FileName, TwoConnections);
+        Refresh();
+        list.Choices[0].SelectedIndex = 1;
+
+        Assert.StartsWith("'.execute-sql.json.user' is not ignored", await warning.Task.WaitAsync(TimeSpan.FromSeconds(30), TestContext.Current.CancellationToken), StringComparison.Ordinal);
     }
 
     [Theory]
@@ -112,12 +126,13 @@ public sealed class ConnectionListTests : IDisposable
         using var other = new TempDirectory();
         directory.Write(ConfigurationKeys.FileName, TwoConnections);
         other.Write(ConfigurationKeys.FileName, TwoConnections);
+        var userPath = other.Write(ConfigurationKeys.UserFileName, "{}");
         Refresh();
-        list.Refresh(Path.Combine(other.Path, "query.sql"));
+        list.Refresh(other.Path);
         list.Choices[0].SelectedIndex = 0;
 
         Assert.False(File.Exists(UserPath));
-        Assert.True(File.Exists(Path.Combine(other.Path, ConfigurationKeys.UserFileName)));
+        Assert.Contains("dev", File.ReadAllText(userPath), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -144,6 +159,6 @@ public sealed class ConnectionListTests : IDisposable
 
     private void Refresh()
     {
-        list.Refresh(Path.Combine(directory.Path, "query.sql"));
+        list.Refresh(directory.Path);
     }
 }

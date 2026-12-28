@@ -57,7 +57,7 @@ internal static class SqlSourceReader
             return null;
         }
 
-        if ((selections is not [(var offset, var length)]) || (length == 0))
+        if ((selections is not [var (offset, length)]) || (length == 0))
         {
             return new SqlSource(path, text, 1, 1);
         }
