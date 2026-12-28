@@ -31,6 +31,16 @@ public sealed class ExtensionEntrypoint : Extension
     protected override void InitializeServices(IServiceCollection serviceCollection)
     {
         base.InitializeServices(serviceCollection);
+        serviceCollection.AddSingleton<IDocumentService, DocumentService>();
+        serviceCollection.AddSingleton<OpenDocuments>();
+        serviceCollection.AddSingleton<DocumentEventsListener>();
         serviceCollection.AddSingleton<SqlExecutor>();
+    }
+
+    protected override async Task OnInitializedAsync(VisualStudioExtensibility extensibility, CancellationToken cancellationToken)
+    {
+        await base.OnInitializedAsync(extensibility, cancellationToken).ConfigureAwait(false);
+        var listener = ServiceProvider.GetRequiredService<DocumentEventsListener>();
+        await extensibility.Documents().SubscribeAsync(listener, @"(?i)\.sql(\?|$)", CancellationToken.None).ConfigureAwait(false);
     }
 }

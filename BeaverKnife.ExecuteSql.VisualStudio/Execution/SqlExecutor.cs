@@ -7,7 +7,6 @@ using BeaverKnife.ExecuteSql.VisualStudio.Documents;
 using BeaverKnife.ExecuteSql.VisualStudio.Results;
 
 using Microsoft.VisualStudio.Extensibility;
-using Microsoft.VisualStudio.Extensibility.Editor;
 using Microsoft.VisualStudio.Extensibility.UI;
 using Microsoft.VisualStudio.RpcContracts.OpenDocument;
 
@@ -17,14 +16,17 @@ internal sealed class SqlExecutor
 {
     private static readonly TimeSpan StatusInterval = TimeSpan.FromSeconds(1);
 
+    private readonly OpenDocuments documents;
+
     private int isRunning;
 
     private volatile bool isWindowVisible;
 
     private volatile bool restoresFocus;
 
-    public SqlExecutor()
+    public SqlExecutor(OpenDocuments documents)
     {
+        this.documents = documents;
         Model = new ResultModel(
             new AsyncCommand((_, context, _) =>
             {
@@ -55,9 +57,8 @@ internal sealed class SqlExecutor
         {
             Model.Clear();
             var window = ShowResultsAsync(context, isFromEditor);
-            using var view = await context.GetActiveTextViewAsync(CancellationToken.None).ConfigureAwait(false);
             var errors = new List<ExecutionError>();
-            if ((ReadSource(view, errors) is { } source) && (FindTarget(source, errors) is { } target) && (FindTool(target, errors) is { } tool))
+            if ((await ReadSourceAsync(context, errors).ConfigureAwait(false) is { } source) && (FindTarget(source, errors) is { } target) && (FindTool(target, errors) is { } tool))
             {
                 await ExecuteAsync(tool, source, target).ConfigureAwait(false);
             }
@@ -75,9 +76,9 @@ internal sealed class SqlExecutor
         }
     }
 
-    private static SqlSource? ReadSource(ITextViewSnapshot? view, List<ExecutionError> errors)
+    private async Task<SqlSource?> ReadSourceAsync(IClientContext context, List<ExecutionError> errors)
     {
-        var source = SqlSourceReader.Read(view, out var error);
+        var (source, error) = await SqlSourceReader.ReadAsync(documents, context).ConfigureAwait(false);
         if (error is not null)
         {
             errors.Add(new ExecutionError(error));
@@ -166,7 +167,7 @@ internal sealed class SqlExecutor
 
         var range = new TextRange(location.Line - 1, location.Column - 1, location.Line - 1, location.Column - 1);
         var options = new OpenDocumentOptions(selection: range, ensureVisible: range, activate: true);
-        await context.Extensibility.Documents().OpenTextDocumentAsync(location.ToUri(), options, cancellationToken).ConfigureAwait(false);
+        await context.Extensibility.Documents().OpenDocumentAsync(location.ToUri(), options, cancellationToken).ConfigureAwait(false);
     }
 
     private async Task CopyAsync(TableTab? table, CancellationToken cancellationToken)
