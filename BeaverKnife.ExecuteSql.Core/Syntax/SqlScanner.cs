@@ -8,23 +8,25 @@ public static class SqlScanner
 
     private const string CommentEnd = "*/";
 
-    public static IEnumerable<SqlToken> Scan(string source)
+    public static IEnumerable<SqlToken> Scan(string source, SqlSyntax syntax)
     {
         var index = 0;
         var isLineStart = true;
         while (index < source.Length)
         {
-            if (IsSpace(source[index]))
+            var c = source[index];
+            var kinds = syntax.GetKinds(c);
+            if ((kinds & SqlCharKinds.Space) != 0)
             {
-                isLineStart |= source[index] is '\r' or '\n';
+                isLineStart |= c is '\r' or '\n';
                 index++;
                 continue;
             }
 
-            var end = SkipComment(source, index);
+            var end = c is '-' or '/' ? SkipComment(source, index, syntax) : index;
             if (end == index)
             {
-                (var kind, end) = Read(source, index);
+                (var kind, end) = Read(source, index, kinds, syntax);
                 yield return new SqlToken(kind, index, end) { IsLineStart = isLineStart };
                 isLineStart = false;
             }
@@ -33,49 +35,77 @@ public static class SqlScanner
         }
     }
 
-    private static int SkipComment(string source, int start)
+    private static int SkipComment(string source, int start, SqlSyntax syntax)
     {
         var text = source.AsSpan(start);
         if (text.StartsWith(LineComment, StringComparison.Ordinal))
         {
-            var length = text.IndexOf('\n');
+            var length = text.IndexOfAny(syntax.LineCommentEnds);
             return length < 0 ? source.Length : start + length;
         }
 
-        if (text.StartsWith(CommentStart, StringComparison.Ordinal))
-        {
-            var body = start + CommentStart.Length;
-            var length = source.AsSpan(body).IndexOf(CommentEnd, StringComparison.Ordinal);
-            return length < 0 ? source.Length : body + length + CommentEnd.Length;
-        }
-
-        return start;
+        return text.StartsWith(CommentStart, StringComparison.Ordinal) ? SkipBlockComment(source, start + CommentStart.Length, syntax.HasNestedComments) : start;
     }
 
-    private static (SqlTokenKind Kind, int End) Read(string source, int start)
+    private static int SkipBlockComment(string source, int start, bool isNested)
     {
-        var c = source[start];
+        var index = start;
+        var depth = 1;
+        while (depth > 0)
+        {
+            var text = source.AsSpan(index);
+            var length = text.IndexOf(CommentEnd, StringComparison.Ordinal);
+            if (length < 0)
+            {
+                return source.Length;
+            }
+
+            var inner = isNested ? text[..(length + 1)].IndexOf(CommentStart, StringComparison.Ordinal) : -1;
+            depth += inner < 0 ? -1 : 1;
+            index += inner < 0 ? length + CommentEnd.Length : inner + CommentStart.Length;
+        }
+
+        return index;
+    }
+
+    private static (SqlTokenKind Kind, int End) Read(string source, int start, SqlCharKinds kinds, SqlSyntax syntax)
+    {
         var next = start + 1;
+        if ((kinds & SqlCharKinds.Name) != 0)
+        {
+            return (SqlTokenKind.Word, SkipName(source, next, syntax));
+        }
+
+        if ((kinds & SqlCharKinds.Digit) != 0)
+        {
+            return (SqlTokenKind.Number, SkipNumber(source, start));
+        }
+
+        var c = source[start];
+        if ((kinds & SqlCharKinds.NameQuote) != 0)
+        {
+            return (SqlTokenKind.Name, SkipQuoted(source, next, c == '[' ? ']' : c));
+        }
+
+        if ((kinds & SqlCharKinds.VariablePrefix) != 0)
+        {
+            return ReadVariable(source, next, syntax);
+        }
+
         return c switch
         {
             ';' => (SqlTokenKind.Semicolon, next),
             '(' => (SqlTokenKind.OpenParenthesis, next),
             ')' => (SqlTokenKind.CloseParenthesis, next),
             '\'' => (SqlTokenKind.StringLiteral, SkipQuoted(source, next, c)),
-            '"' or '`' => (SqlTokenKind.Name, SkipQuoted(source, next, c)),
-            '[' => (SqlTokenKind.Name, SkipQuoted(source, next, ']')),
-            '?' => (SqlTokenKind.Variable, SkipName(source, next)),
-            '@' or ':' or '$' or '#' => ReadVariable(source, next),
-            _ when IsNameStart(c) => (SqlTokenKind.Word, SkipName(source, next)),
-            _ when Char.IsAsciiDigit(c) => (SqlTokenKind.Number, SkipNumber(source, next)),
             _ => (SqlTokenKind.Operator, next)
         };
     }
 
-    private static (SqlTokenKind Kind, int End) ReadVariable(string source, int nameStart)
+    private static (SqlTokenKind Kind, int End) ReadVariable(string source, int nameStart, SqlSyntax syntax)
     {
-        var end = SkipName(source, nameStart);
-        return (end == nameStart ? SqlTokenKind.Operator : SqlTokenKind.Variable, end);
+        var end = SkipName(source, nameStart, syntax);
+        return ((end == nameStart) && (source[nameStart - 1] != '?') ? SqlTokenKind.Operator : SqlTokenKind.Variable, end);
     }
 
     private static int SkipQuoted(string source, int start, char close)
@@ -99,21 +129,35 @@ public static class SqlScanner
         }
     }
 
-    private static int SkipName(string source, int start)
-    {
-        var index = start;
-        while ((index < source.Length) && IsNamePart(source[index]))
-        {
-            index++;
-        }
-
-        return index;
-    }
+    private static int SkipName(string source, int start, SqlSyntax syntax) => start + syntax.GetNameLength(source.AsSpan(start));
 
     private static int SkipNumber(string source, int start)
     {
+        var index = start + 1;
+        if ((source[start] == '0') && (index < source.Length) && (source[index] is 'x' or 'X'))
+        {
+            return SkipHexDigits(source, index + 1);
+        }
+
+        index = SkipDigits(source, index);
+        if ((index < source.Length) && (source[index] == '.'))
+        {
+            index = SkipDigits(source, index + 1);
+        }
+
+        if ((index < source.Length) && (source[index] is 'e' or 'E'))
+        {
+            index++;
+            index = SkipDigits(source, (index < source.Length) && (source[index] is '+' or '-') ? index + 1 : index);
+        }
+
+        return index;
+    }
+
+    private static int SkipDigits(string source, int start)
+    {
         var index = start;
-        while ((index < source.Length) && (IsNamePart(source[index]) || (source[index] == '.')))
+        while ((index < source.Length) && Char.IsAsciiDigit(source[index]))
         {
             index++;
         }
@@ -121,9 +165,14 @@ public static class SqlScanner
         return index;
     }
 
-    private static bool IsSpace(char c) => c is ' ' or (>= '\t' and <= '\r') or '\uFEFF';
+    private static int SkipHexDigits(string source, int start)
+    {
+        var index = start;
+        while ((index < source.Length) && Char.IsAsciiHexDigit(source[index]))
+        {
+            index++;
+        }
 
-    private static bool IsNameStart(char c) => Char.IsAsciiLetter(c) || (c is '_' or >= '\u0080');
-
-    private static bool IsNamePart(char c) => IsNameStart(c) || Char.IsAsciiDigit(c) || (c == '$');
+        return index;
+    }
 }

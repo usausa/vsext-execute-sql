@@ -12,7 +12,11 @@ internal sealed class SqliteEngine : IDatabaseEngine
 {
     public DatabaseProvider Provider => DatabaseProvider.Sqlite;
 
-    public IReadOnlyList<ExecutionUnit> Split(string sql) => StatementReader.Read(sql, IsComplete);
+    public SqlSyntax Syntax => SqlSyntax.Sqlite;
+
+    public (string Singular, string Plural) UnitName => ("statement", "statements");
+
+    public IReadOnlyList<ExecutionUnit> Split(string sql) => StatementReader.Read(sql, Syntax, IsComplete);
 
     private static bool IsComplete(string sql, IReadOnlyList<SqlToken> tokens) =>
         !IsTrigger(sql, tokens) || ((tokens[^3].Kind == SqlTokenKind.Semicolon) && tokens[^2].IsWord(sql, "END"));

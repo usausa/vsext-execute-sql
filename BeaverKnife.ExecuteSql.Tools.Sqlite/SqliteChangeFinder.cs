@@ -39,7 +39,7 @@ internal static class SqliteChangeFinder
 
     private static string FindPragma(string text)
     {
-        var tokens = SqlScanner.Scan(text).Take(4).ToList();
+        var tokens = SqlScanner.Scan(text, SqlSyntax.Sqlite).Take(4).ToList();
         var index = (tokens.Count == 4) && tokens[2].IsWord(text, ".") ? 3 : 1;
         return index < tokens.Count ? text[tokens[index].Start..tokens[index].End] : string.Empty;
     }
@@ -47,7 +47,7 @@ internal static class SqliteChangeFinder
     private static bool HasWhere(string text)
     {
         var depth = 0;
-        foreach (var token in SqlScanner.Scan(text))
+        foreach (var token in SqlScanner.Scan(text, SqlSyntax.Sqlite))
         {
             switch (token.Kind)
             {

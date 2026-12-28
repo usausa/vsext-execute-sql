@@ -7,7 +7,9 @@ public sealed record ExecutionUnit(string Source, int Start, int End)
 {
     public required int CodeStart { get; init; }
 
-    public required string Keyword { get; init; }
+    public string Keyword { get; init; } = string.Empty;
+
+    public int Count { get; init; } = 1;
 
     public string Text => Source[Start..End];
 

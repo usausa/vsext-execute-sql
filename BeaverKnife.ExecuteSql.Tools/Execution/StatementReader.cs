@@ -4,12 +4,12 @@ using BeaverKnife.ExecuteSql.Core.Syntax;
 
 public static class StatementReader
 {
-    public static IReadOnlyList<ExecutionUnit> Read(string sql, Func<string, IReadOnlyList<SqlToken>, bool> isComplete)
+    public static IReadOnlyList<ExecutionUnit> Read(string sql, SqlSyntax syntax, Func<string, IReadOnlyList<SqlToken>, bool> isComplete)
     {
         var units = new List<ExecutionUnit>();
         var tokens = new List<SqlToken>();
         var start = 0;
-        foreach (var token in SqlScanner.Scan(sql))
+        foreach (var token in SqlScanner.Scan(sql, syntax))
         {
             tokens.Add(token);
             if ((token.Kind == SqlTokenKind.Semicolon) && isComplete(sql, tokens))

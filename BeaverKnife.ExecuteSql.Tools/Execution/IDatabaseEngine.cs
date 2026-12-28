@@ -1,10 +1,15 @@
 namespace BeaverKnife.ExecuteSql.Tools.Execution;
 
 using BeaverKnife.ExecuteSql.Core.Configuration;
+using BeaverKnife.ExecuteSql.Core.Syntax;
 
 public interface IDatabaseEngine
 {
     DatabaseProvider Provider { get; }
+
+    SqlSyntax Syntax { get; }
+
+    (string Singular, string Plural) UnitName { get; }
 
     IReadOnlyList<ExecutionUnit> Split(string sql);
 

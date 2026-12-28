@@ -1,5 +1,7 @@
 namespace BeaverKnife.ExecuteSql.Tools.Execution;
 
+using BeaverKnife.ExecuteSql.Core.Syntax;
+
 public sealed class StatementReaderTests
 {
     [Theory]
@@ -14,13 +16,13 @@ public sealed class StatementReaderTests
     [InlineData("")]
     public void TextIsSplitIntoStatements(string sql, params string[] statements)
     {
-        Assert.Equal(statements, StatementReader.Read(sql, static (_, _) => true).Select(static x => x.Text));
+        Assert.Equal(statements, StatementReader.Read(sql, SqlSyntax.Sqlite, static (_, _) => true).Select(static x => x.Text));
     }
 
     [Fact]
     public void StatementContinuesUntilComplete()
     {
-        var units = StatementReader.Read("a; b; c; d", static (sql, tokens) => tokens[^2].IsWord(sql, "b"));
+        var units = StatementReader.Read("a; b; c; d", SqlSyntax.Sqlite, static (sql, tokens) => tokens[^2].IsWord(sql, "b"));
 
         Assert.Equal(["a; b;", " c; d"], units.Select(static x => x.Text));
     }
@@ -34,13 +36,13 @@ public sealed class StatementReaderTests
     [InlineData("1", "")]
     public void KeywordOfStatementIsFound(string sql, string keyword)
     {
-        Assert.Equal(keyword, Assert.Single(StatementReader.Read(sql, static (_, _) => true)).Keyword);
+        Assert.Equal(keyword, Assert.Single(StatementReader.Read(sql, SqlSyntax.Sqlite, static (_, _) => true)).Keyword);
     }
 
     [Fact]
     public void PositionIsInWholeText()
     {
-        var unit = StatementReader.Read("SELECT 1;\n-- a\n  SELECT x;", static (_, _) => true)[1];
+        var unit = StatementReader.Read("SELECT 1;\n-- a\n  SELECT x;", SqlSyntax.Sqlite, static (_, _) => true)[1];
 
         Assert.Equal((3, 3), (unit.CreateError(null, "a").Line, unit.CreateError(null, "a").Column));
         Assert.Equal((3, 10), (unit.CreateError(null, "a", 15).Line, unit.CreateError(null, "a", 15).Column));

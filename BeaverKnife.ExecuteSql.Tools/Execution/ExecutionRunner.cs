@@ -56,13 +56,13 @@ internal sealed class ExecutionRunner
             throw new NotSupportedException($"Execution plans are not supported. {NothingExecuted}");
         }
 
-        if (FindUnsupported(request.Sql) is { } error)
+        var units = engine.Split(request.Sql);
+        if (FindUnsupported(request.Sql, units) is { } error)
         {
             writer.Write(error);
             return ExecutionOutcome.SqlFailed;
         }
 
-        var units = engine.Split(request.Sql);
         if (units.Count == 0)
         {
             writer.Write(new MessageEvent(MessageSeverity.Info, "There is no statement to execute."));
@@ -83,7 +83,7 @@ internal sealed class ExecutionRunner
         return writer.HasErrors ? ExecutionOutcome.SqlFailed : ExecutionOutcome.Succeeded;
     }
 
-    private static ErrorEvent? FindUnsupported(string sql)
+    private ErrorEvent? FindUnsupported(string sql, IReadOnlyList<ExecutionUnit> units)
     {
         var index = sql.IndexOf('\0', StringComparison.Ordinal);
         if (index >= 0)
@@ -91,7 +91,7 @@ internal sealed class ExecutionRunner
             return ExecutionUnit.CreateError(sql, index, null, $"The SQL contains a NUL character. {NothingExecuted}");
         }
 
-        return ToolLineReader.Find(sql) is var (offset, command)
+        return ToolLineReader.Find(sql, units, engine.Syntax) is var (offset, command)
             ? ExecutionUnit.CreateError(sql, offset, null, $"'{command}' is a command of another tool. {NothingExecuted}")
             : null;
     }
@@ -114,20 +114,21 @@ internal sealed class ExecutionRunner
         return new ConfirmEvent(request.Id, reason, changes.Select(static x => x.Keyword).Distinct().ToList(), target.DataSource, target.Database);
     }
 
-    private static async Task ExecuteUnitsAsync(IDatabaseSession session, IReadOnlyList<ExecutionUnit> units, bool continueOnError, ExecutionWriter writer, CancellationToken cancellationToken)
+    private async Task ExecuteUnitsAsync(IDatabaseSession session, IReadOnlyList<ExecutionUnit> units, bool continueOnError, ExecutionWriter writer, CancellationToken cancellationToken)
     {
-        var count = 0;
+        var rest = units.Sum(static x => (long)x.Count);
         try
         {
-            while ((count < units.Count) && (continueOnError || !writer.HasErrors))
+            foreach (var unit in units.SelectMany(static x => Enumerable.Repeat(x, x.Count)).TakeWhile(_ => continueOnError || !writer.HasErrors))
             {
-                await ExecuteUnitAsync(session, units[count++], writer, cancellationToken).ConfigureAwait(false);
+                rest--;
+                await ExecuteUnitAsync(session, unit, writer, cancellationToken).ConfigureAwait(false);
                 cancellationToken.ThrowIfCancellationRequested();
             }
         }
         finally
         {
-            WriteSkipped(writer, units.Count - count);
+            WriteSkipped(writer, rest);
             if (await session.RollbackAsync().ConfigureAwait(false))
             {
                 writer.Write(new MessageEvent(MessageSeverity.Warning, "The transaction was rolled back because it was not committed."));
@@ -148,11 +149,11 @@ internal sealed class ExecutionRunner
         }
     }
 
-    private static void WriteSkipped(ExecutionWriter writer, int count)
+    private void WriteSkipped(ExecutionWriter writer, long count)
     {
         if (count > 0)
         {
-            writer.Write(new MessageEvent(MessageSeverity.Warning, count == 1 ? "1 statement was not executed." : $"{count} statements were not executed."));
+            writer.Write(new MessageEvent(MessageSeverity.Warning, count == 1 ? $"1 {engine.UnitName.Singular} was not executed." : $"{count} {engine.UnitName.Plural} were not executed."));
         }
     }
 

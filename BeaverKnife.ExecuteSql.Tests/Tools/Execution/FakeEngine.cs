@@ -1,10 +1,17 @@
 namespace BeaverKnife.ExecuteSql.Tools.Execution;
 
 using BeaverKnife.ExecuteSql.Core.Configuration;
+using BeaverKnife.ExecuteSql.Core.Syntax;
 
 internal sealed class FakeEngine : IDatabaseEngine
 {
     public DatabaseProvider Provider => DatabaseProvider.Sqlite;
+
+    public SqlSyntax Syntax => SqlSyntax.Sqlite;
+
+    public (string Singular, string Plural) UnitName => ("statement", "statements");
+
+    public int UnitCount { get; init; } = 1;
 
     public List<string> Calls { get; } = [];
 
@@ -14,7 +21,7 @@ internal sealed class FakeEngine : IDatabaseEngine
 
     public bool HasTransaction { get; init; }
 
-    public IReadOnlyList<ExecutionUnit> Split(string sql) => StatementReader.Read(sql, static (_, _) => true);
+    public IReadOnlyList<ExecutionUnit> Split(string sql) => StatementReader.Read(sql, Syntax, static (_, _) => true).Select(x => x with { Count = UnitCount }).ToList();
 
     public IReadOnlyList<StatementChange> FindChanges(ExecutionUnit unit) => unit.Keyword switch
     {

@@ -5,6 +5,7 @@ public sealed class SqlScannerTests
     [Theory]
     [InlineData("SELECT id_1, 名前$ FROM t", "Word SELECT", "Word id_1", "Operator ,", "Word 名前$", "Word FROM", "Word t")]
     [InlineData("(1 + 1.5e3);", "OpenParenthesis (", "Number 1", "Operator +", "Number 1.5e3", "CloseParenthesis )", "Semicolon ;")]
+    [InlineData("1DELETE 1.DELETE 1.5.x 2e+3x 1ex 1e+ 0x1Fg", "Number 1", "Word DELETE", "Number 1.", "Word DELETE", "Number 1.5", "Operator .", "Word x", "Number 2e+3", "Word x", "Number 1e", "Word x", "Number 1e+", "Number 0x1F", "Word g")]
     [InlineData("a<>b", "Word a", "Operator <", "Operator >", "Word b")]
     [InlineData("'it''s; -- x' 'b'", "StringLiteral 'it''s; -- x'", "StringLiteral 'b'")]
     [InlineData("'a\\' b", "StringLiteral 'a\\'", "Word b")]
@@ -24,7 +25,20 @@ public sealed class SqlScannerTests
     [InlineData(" \r\n ")]
     public void TextIsSplitIntoTokens(string source, params string[] tokens)
     {
-        Assert.Equal(tokens, SqlScanner.Scan(source).Select(x => $"{x.Kind} {source[x.Start..x.End]}"));
+        Assert.Equal(tokens, SqlScanner.Scan(source, SqlSyntax.Sqlite).Select(x => $"{x.Kind} {source[x.Start..x.End]}"));
+    }
+
+    [Theory]
+    [InlineData("a :b ?c $1 d$e ¥2 #f @g `h i\u3000j", "Word a", "Operator :", "Word b", "Operator ?", "Word c", "Operator $", "Number 1", "Word d$e", "Operator ¥", "Number 2", "Variable #f", "Variable @g", "Operator `", "Word h", "Word i", "Word j")]
+    [InlineData("a -- b\rc -- d\u2028e\nf", "Word a", "Word c", "Word f")]
+    [InlineData("\u0001a\u0085b\u00A0c\u200Bd\u2029e", "Word a", "Word b", "Word c", "Word d", "Word e")]
+    [InlineData("a /* b /* c */ d */ e", "Word a", "Word e")]
+    [InlineData("a /* /*/ b */ c */ d", "Word a", "Word d")]
+    [InlineData("a /* b */ c /* d /* e */", "Word a", "Word c")]
+    [InlineData("a /**/ b /***/ c", "Word a", "Word b", "Word c")]
+    public void TextIsSplitAsSqlServerDoes(string source, params string[] tokens)
+    {
+        Assert.Equal(tokens, SqlScanner.Scan(source, SqlSyntax.SqlServer).Select(x => $"{x.Kind} {source[x.Start..x.End]}"));
     }
 
     [Theory]
@@ -34,14 +48,14 @@ public sealed class SqlScannerTests
     [InlineData("  a", "a")]
     public void FirstTokenOfLineIsMarked(string source, params string[] tokens)
     {
-        Assert.Equal(tokens, SqlScanner.Scan(source).Where(static x => x.IsLineStart).Select(x => source[x.Start..x.End]));
+        Assert.Equal(tokens, SqlScanner.Scan(source, SqlSyntax.Sqlite).Where(static x => x.IsLineStart).Select(x => source[x.Start..x.End]));
     }
 
     [Fact]
     public void WordIsComparedIgnoringCase()
     {
         const string source = "Create \"create\" creates";
-        var tokens = SqlScanner.Scan(source).ToList();
+        var tokens = SqlScanner.Scan(source, SqlSyntax.Sqlite).ToList();
 
         Assert.Equal([true, false, false], tokens.Select(static x => x.IsWord(source, "CREATE")));
     }

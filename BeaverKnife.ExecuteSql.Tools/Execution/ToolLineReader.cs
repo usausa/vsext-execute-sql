@@ -14,11 +14,23 @@ internal static class ToolLineReader
 
     private const string ShellCommand = "!!";
 
-    public static (int Offset, string Command)? Find(string sql)
+    public static (int Offset, string Command)? Find(string sql, IReadOnlyList<ExecutionUnit> units, SqlSyntax syntax)
     {
+        var index = 0;
         var isStatementStart = true;
-        foreach (var token in SqlScanner.Scan(sql))
+        foreach (var token in SqlScanner.Scan(sql, syntax))
         {
+            while ((index < units.Count) && (token.Start >= units[index].End))
+            {
+                index++;
+                isStatementStart = true;
+            }
+
+            if ((index == units.Count) || (token.Start < units[index].Start))
+            {
+                continue;
+            }
+
             if (token.IsLineStart)
             {
                 var length = GetCommandLength(sql, token, isStatementStart);

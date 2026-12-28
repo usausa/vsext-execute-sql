@@ -211,7 +211,7 @@ internal sealed class SqliteSession : IDatabaseSession
 
     private static SqlToken? FindVariable(ExecutionUnit unit)
     {
-        foreach (var token in SqlScanner.Scan(unit.Text))
+        foreach (var token in SqlScanner.Scan(unit.Text, SqlSyntax.Sqlite))
         {
             if (token.Kind == SqlTokenKind.Variable)
             {

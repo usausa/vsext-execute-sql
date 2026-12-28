@@ -1,5 +1,7 @@
 namespace BeaverKnife.ExecuteSql.Tools.Execution;
 
+using BeaverKnife.ExecuteSql.Core.Syntax;
+
 public sealed class ToolLineReaderTests
 {
     [Theory]
@@ -17,7 +19,7 @@ public sealed class ToolLineReaderTests
     [InlineData("GO /* a */", 0, "GO")]
     public void CommandIsFound(string sql, int offset, string command)
     {
-        Assert.Equal((offset, command), ToolLineReader.Find(sql));
+        Assert.Equal((offset, command), Find(sql));
     }
 
     [Theory]
@@ -37,6 +39,19 @@ public sealed class ToolLineReaderTests
     [InlineData("")]
     public void SqlIsNotCommand(string sql)
     {
-        Assert.Null(ToolLineReader.Find(sql));
+        Assert.Null(Find(sql));
     }
+
+    [Theory]
+    [InlineData("GO\nSELECT 1", 0, 3, null)]
+    [InlineData("SELECT 1\nGO 2\n:setvar a b", 9, 14, ":setvar")]
+    public void TextOutsideOfUnitsIsNotRead(string sql, int firstEnd, int secondStart, string? command)
+    {
+        ExecutionUnit[] units = [new(sql, 0, firstEnd) { CodeStart = 0 }, new(sql, secondStart, sql.Length) { CodeStart = secondStart }];
+
+        Assert.Equal(command, ToolLineReader.Find(sql, units, SqlSyntax.Sqlite)?.Command);
+    }
+
+    private static (int Offset, string Command)? Find(string sql) =>
+        ToolLineReader.Find(sql, StatementReader.Read(sql, SqlSyntax.Sqlite, static (_, _) => true), SqlSyntax.Sqlite);
 }

@@ -24,6 +24,34 @@ public sealed class ExecutionRunnerTests
             static x => Assert.Equal(ExecutionStatus.Ok, Assert.IsType<EndEvent>(x).Status));
     }
 
+    [Fact]
+    public async Task UnitIsRepeated()
+    {
+        var engine = new FakeEngine
+        {
+            UnitCount = 3
+        };
+
+        await RequestClient.RunAsync(engine, RequestClient.CreateRequest("a; b;"));
+
+        Assert.Equal(["execute a;", "execute a;", "execute a;", "execute b;", "execute b;", "execute b;", "close"], engine.Calls[1..]);
+    }
+
+    [Fact]
+    public async Task RepeatIsStoppedByError()
+    {
+        var engine = new FakeEngine
+        {
+            UnitCount = 3,
+            Execute = static (_, _) => throw new InvalidOperationException("failed")
+        };
+
+        var result = await RequestClient.RunAsync(engine, RequestClient.CreateRequest("a; b;"));
+
+        Assert.Equal(["execute a;", "close"], engine.Calls[1..]);
+        Assert.Contains("5 statements were not executed.", result.Body.Last(), StringComparison.Ordinal);
+    }
+
     [Theory]
     [InlineData("a;", "", 1)]
     [InlineData("b;", """{"event":"message","severity":"warning","text":"2 statements were not executed."}""", 2)]
