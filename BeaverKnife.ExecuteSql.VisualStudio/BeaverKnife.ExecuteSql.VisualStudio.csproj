@@ -14,6 +14,8 @@
   </ItemGroup>
 
   <ItemGroup>
+    <EmbeddedResource Include="Connections/ConnectionControl.xaml" />
+    <Page Remove="Connections/ConnectionControl.xaml" />
     <EmbeddedResource Include="Results/ResultControl.xaml" />
     <Page Remove="Results/ResultControl.xaml" />
   </ItemGroup>

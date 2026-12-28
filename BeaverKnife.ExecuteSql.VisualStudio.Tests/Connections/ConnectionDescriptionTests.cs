@@ -1,4 +1,4 @@
-namespace BeaverKnife.ExecuteSql.VisualStudio.Execution;
+namespace BeaverKnife.ExecuteSql.VisualStudio.Connections;
 
 public sealed class ConnectionDescriptionTests
 {

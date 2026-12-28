@@ -8,32 +8,44 @@ internal static class SqlSourceReader
 {
     public static async Task<(SqlSource? Source, string? Error)> ReadAsync(OpenDocuments documents, IClientContext context)
     {
-        if (ActiveEditor.Find(context) is not { IsSql: true } editor)
+        if ((ActiveEditor.Find(context) is { IsSql: true } active) && !await documents.IsOpenAsync(active.FilePath).ConfigureAwait(false))
         {
-            return (null, "Open a '.sql' file to execute.");
+            return (null, $"'{Path.GetFileName(active.FilePath)}' was renamed. Close the file and open it again to execute it.");
         }
 
-        var name = Path.GetFileName(editor.FilePath);
-        if (!await documents.IsOpenAsync(editor.FilePath).ConfigureAwait(false))
+        if (FindEditor(context, out var error) is not { } editor)
         {
-            return (null, $"'{name}' was renamed. Close the file and open it again to execute it.");
-        }
-
-        if (!editor.IsSelected)
-        {
-            var selectedName = Path.GetFileName(editor.SelectedPath);
-            return (null, $"'{selectedName}' is selected, but the active editor is '{name}'. Click the SQL and execute it again. If '{selectedName}' was renamed, close it and open it again.");
+            return (null, error);
         }
 
         var document = await documents.ReadAsync(editor.FilePath, editor.TextVersion, editor.HasSelection).ConfigureAwait(false);
         if (document is null)
         {
-            return (null, $"The text of '{name}' could not be read. Execute it again.");
+            return (null, $"The text of '{Path.GetFileName(editor.FilePath)}' could not be read. Execute it again.");
         }
 
         List<(int Offset, int Length)> selections = editor.HasSelection ? [.. editor.Ranges.Select(document.GetSpan)] : [];
-        var source = Read(editor.FilePath, document.Text, selections, out var error);
+        var source = Read(editor.FilePath, document.Text, selections, out error);
         return (source, error);
+    }
+
+    public static ActiveEditor? FindEditor(IClientContext context, out string? error)
+    {
+        error = null;
+        if (ActiveEditor.Find(context) is not { IsSql: true } editor)
+        {
+            error = "Open a '.sql' file and try again.";
+            return null;
+        }
+
+        if (!editor.IsSelected)
+        {
+            var selectedName = Path.GetFileName(editor.SelectedPath);
+            error = $"'{selectedName}' is selected, but the active editor is '{Path.GetFileName(editor.FilePath)}'. Click the SQL and try again. If '{selectedName}' was renamed, close it and open it again.";
+            return null;
+        }
+
+        return editor;
     }
 
     internal static SqlSource? Read(string path, string text, IReadOnlyList<(int Offset, int Length)> selections, out string? error)

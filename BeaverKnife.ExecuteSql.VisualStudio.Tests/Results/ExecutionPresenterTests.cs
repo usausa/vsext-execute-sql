@@ -1,6 +1,7 @@
 namespace BeaverKnife.ExecuteSql.VisualStudio.Results;
 
 using BeaverKnife.ExecuteSql.Core.Protocol;
+using BeaverKnife.ExecuteSql.VisualStudio.Connections;
 using BeaverKnife.ExecuteSql.VisualStudio.Documents;
 using BeaverKnife.ExecuteSql.VisualStudio.Execution;
 
@@ -8,7 +9,7 @@ public sealed class ExecutionPresenterTests
 {
     private const string FilePath = @"C:\App\query.sql";
 
-    private readonly ResultModel model = new SqlExecutor(new OpenDocuments(new FakeDocumentService())).Model;
+    private readonly ResultModel model = new SqlExecutor(new OpenDocuments(new FakeDocumentService()), new ConnectionList()).Model;
 
     private readonly ExecutionPresenter presenter;
 

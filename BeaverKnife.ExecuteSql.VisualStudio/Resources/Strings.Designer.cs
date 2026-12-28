@@ -58,6 +58,15 @@ namespace BeaverKnife.ExecuteSql.VisualStudio.Resources {
         }
         
         /// <summary>
+        ///   Looks up a localized string similar to SQL Connection.
+        /// </summary>
+        internal static string ConnectionDialogTitle {
+            get {
+                return ResourceManager.GetString("ConnectionDialogTitle", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Looks up a localized string similar to SQL Results.
         /// </summary>
         internal static string ResultWindowTitle {

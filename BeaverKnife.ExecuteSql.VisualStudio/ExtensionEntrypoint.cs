@@ -1,5 +1,6 @@
 namespace BeaverKnife.ExecuteSql.VisualStudio;
 
+using BeaverKnife.ExecuteSql.VisualStudio.Connections;
 using BeaverKnife.ExecuteSql.VisualStudio.Documents;
 using BeaverKnife.ExecuteSql.VisualStudio.Execution;
 
@@ -34,6 +35,7 @@ public sealed class ExtensionEntrypoint : Extension
         serviceCollection.AddSingleton<IDocumentService, DocumentService>();
         serviceCollection.AddSingleton<OpenDocuments>();
         serviceCollection.AddSingleton<DocumentEventsListener>();
+        serviceCollection.AddSingleton<ConnectionList>();
         serviceCollection.AddSingleton<SqlExecutor>();
     }
 

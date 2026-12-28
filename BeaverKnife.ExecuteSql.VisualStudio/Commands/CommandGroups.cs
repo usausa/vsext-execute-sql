@@ -17,7 +17,7 @@ internal static class CommandGroups
     internal static MenuConfiguration ExecutionMenu { get; } = new(ExecutionMenuKey)
     {
         Placements = [CommandPlacement.KnownPlacements.ToolsMenu],
-        Children = [MenuChild.Command<ExecuteCommand>()]
+        Children = [MenuChild.Command<ExecuteCommand>(), MenuChild.Separator, MenuChild.Command<ChangeConnectionCommand>()]
     };
 
     [VisualStudioContribution]

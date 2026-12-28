@@ -2,6 +2,7 @@ namespace BeaverKnife.ExecuteSql.VisualStudio.Execution;
 
 using BeaverKnife.ExecuteSql.Core.Configuration;
 using BeaverKnife.ExecuteSql.Core.Protocol;
+using BeaverKnife.ExecuteSql.VisualStudio.Connections;
 
 internal sealed class ExecutionTarget
 {
@@ -13,12 +14,23 @@ internal sealed class ExecutionTarget
 
     private readonly string baseDirectory;
 
-    public ExecutionTarget(ConnectionSettings connection, ExecutionSettings settings, string connectionString, string baseDirectory)
+    private ExecutionTarget(ConnectionSettings connection, ExecutionSettings settings, string connectionString, string baseDirectory)
     {
         this.connection = connection;
         this.settings = settings;
         this.connectionString = connectionString;
         this.baseDirectory = baseDirectory;
+    }
+
+    public static ExecutionTarget? Create(ConnectionConfiguration configuration, ConnectionSettings connection, List<ExecutionError> errors)
+    {
+        if (ConnectionStringExpander.Expand(connection.ConnectionString, out var missingVariables) is { } connectionString)
+        {
+            return new ExecutionTarget(connection, configuration.Settings, connectionString, configuration.Directory);
+        }
+
+        errors.AddRange(missingVariables.Select(static x => new ExecutionError($"The environment variable '{x}' is not set. If it was added after Visual Studio started, restart Visual Studio.")));
+        return null;
     }
 
     public DatabaseProvider Provider => connection.Provider;

@@ -12,6 +12,7 @@
         </vs:ExtensibilityUICommands.EventHandlers>
         <Grid.Resources>
             <Style TargetType="ScrollBar" BasedOn="{StaticResource {x:Static styles:VsResourceKeys.ScrollBarStyleKey}}" />
+            <Style TargetType="ComboBox" BasedOn="{StaticResource {x:Static styles:VsResourceKeys.ComboBoxStyleKey}}" />
             <Style TargetType="Button" BasedOn="{StaticResource {x:Static styles:VsResourceKeys.ButtonStyleKey}}" />
             <Style x:Key="ResultHeader" TargetType="DataGridColumnHeader">
                 <Setter Property="Background" Value="{DynamicResource {x:Static colors:HeaderColors.DefaultBrushKey}}" />
@@ -123,6 +124,16 @@
                     <TextBlock Text="Copy All" Margin="4,0,0,0" />
                 </StackPanel>
             </Button>
+            <ItemsControl ItemsSource="{Binding Connections.Choices}" Focusable="False" Margin="12,0,0,0">
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate>
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="Connection:" Margin="0,0,4,0" VerticalAlignment="Center" />
+                            <ComboBox ItemsSource="{Binding Items}" DisplayMemberPath="Title" SelectedIndex="{Binding SelectedIndex, Mode=TwoWay}" MinWidth="180" AutomationProperties.AutomationId="Connection" />
+                        </StackPanel>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
         </StackPanel>
         <TabControl x:Name="Tabs" Grid.Row="1" ItemsSource="{Binding Tabs}" ItemContainerStyle="{StaticResource ResultTabItem}"
                     Background="Transparent" BorderThickness="0,1,0,0" BorderBrush="{DynamicResource {x:Static styles:VsBrushes.ToolWindowBorderKey}}" Padding="0">

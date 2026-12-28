@@ -116,7 +116,7 @@ public sealed class SqlSourceReaderTests
         var (source, error) = await ReadAsync();
 
         Assert.Null(source);
-        Assert.Equal("'other.sql' is selected, but the active editor is 'query.sql'. Click the SQL and execute it again. If 'other.sql' was renamed, close it and open it again.", error);
+        Assert.Equal("'other.sql' is selected, but the active editor is 'query.sql'. Click the SQL and try again. If 'other.sql' was renamed, close it and open it again.", error);
     }
 
     [Theory]
@@ -132,7 +132,7 @@ public sealed class SqlSourceReaderTests
         var (source, error) = await ReadAsync();
 
         Assert.Null(source);
-        Assert.Equal("Open a '.sql' file to execute.", error);
+        Assert.Equal("Open a '.sql' file and try again.", error);
     }
 
     private Task<(SqlSource? Source, string? Error)> ReadAsync() =>

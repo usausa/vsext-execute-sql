@@ -3,6 +3,8 @@ namespace BeaverKnife.ExecuteSql.VisualStudio.Execution;
 using System.ComponentModel;
 using System.Diagnostics;
 
+using BeaverKnife.ExecuteSql.Core.Configuration;
+using BeaverKnife.ExecuteSql.VisualStudio.Connections;
 using BeaverKnife.ExecuteSql.VisualStudio.Documents;
 using BeaverKnife.ExecuteSql.VisualStudio.Results;
 
@@ -18,16 +20,21 @@ internal sealed class SqlExecutor
 
     private readonly OpenDocuments documents;
 
+    private readonly ConnectionList connections;
+
     private int isRunning;
 
     private volatile bool isWindowVisible;
 
     private volatile bool restoresFocus;
 
-    public SqlExecutor(OpenDocuments documents)
+    public SqlExecutor(OpenDocuments documents, ConnectionList connections)
     {
         this.documents = documents;
+        this.connections = connections;
+        connections.SaveFailed = x => ShowErrors([ConfigurationLoader.CreateError(x)]);
         Model = new ResultModel(
+            connections,
             new AsyncCommand((_, context, _) =>
             {
                 Start(context, false);
@@ -55,10 +62,17 @@ internal sealed class SqlExecutor
     {
         try
         {
+            var errors = new List<ExecutionError>();
+            var source = await ReadSourceAsync(context, errors).ConfigureAwait(false);
+            var target = source is null ? null : await FindTargetAsync(source, context, errors).ConfigureAwait(false);
+            if ((target is null) && (errors.Count == 0))
+            {
+                return;
+            }
+
             Model.Clear();
             var window = ShowResultsAsync(context, isFromEditor);
-            var errors = new List<ExecutionError>();
-            if ((await ReadSourceAsync(context, errors).ConfigureAwait(false) is { } source) && (FindTarget(source, errors) is { } target) && (FindTool(target, errors) is { } tool))
+            if ((source is not null) && (target is not null) && (FindTool(target, errors) is { } tool))
             {
                 await ExecuteAsync(tool, source, target).ConfigureAwait(false);
             }
@@ -69,6 +83,7 @@ internal sealed class SqlExecutor
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             AddErrors([new ExecutionError(ex.Message)]);
+            await ShowResultsAsync(context, isFromEditor).ConfigureAwait(false);
         }
         finally
         {
@@ -87,8 +102,34 @@ internal sealed class SqlExecutor
         return source;
     }
 
-    private static ExecutionTarget? FindTarget(SqlSource source, List<ExecutionError> errors) =>
-        ExecutionTargetFinder.Find(Path.GetDirectoryName(source.Path)!, errors);
+    private async Task<ExecutionTarget?> FindTargetAsync(SqlSource source, IClientContext context, List<ExecutionError> errors)
+    {
+        if (ConfigurationLoader.Load(source.Path, errors) is not { } configuration)
+        {
+            return null;
+        }
+
+        connections.Show(configuration);
+        var connection = configuration.Settings.FindConnection() ?? await SelectConnectionAsync(context, configuration, errors, CancellationToken.None).ConfigureAwait(false);
+        return connection is null ? null : ExecutionTarget.Create(configuration, connection, errors);
+    }
+
+    private async Task<ConnectionSettings?> SelectConnectionAsync(IClientContext context, ConnectionConfiguration configuration, List<ExecutionError> errors, CancellationToken cancellationToken)
+    {
+        if (await ConnectionDialog.ShowAsync(context, configuration, cancellationToken).ConfigureAwait(false) is not { } connection)
+        {
+            return null;
+        }
+
+        if (SelectionWriter.Write(configuration.Directory, connection.Name) is { } error)
+        {
+            errors.Add(ConfigurationLoader.CreateError(error));
+            return null;
+        }
+
+        connections.Show(configuration with { Settings = configuration.Settings with { SelectedConnection = connection.Name } });
+        return connection;
+    }
 
     private static string? FindTool(ExecutionTarget target, List<ExecutionError> errors)
     {
@@ -124,12 +165,41 @@ internal sealed class SqlExecutor
             return;
         }
 
+        AddMessages(errors);
+        Model.Status = "Not executed";
+    }
+
+    private void AddMessages(List<ExecutionError> errors)
+    {
         foreach (var error in errors)
         {
             Model.AddMessage(new MessageRow(MessageKind.Error, error.Text, error.Location));
         }
+    }
 
-        Model.Status = "Not executed";
+    public async Task ChangeConnectionAsync(IClientContext context, CancellationToken cancellationToken)
+    {
+        var errors = new List<ExecutionError>();
+        if (SqlSourceReader.FindEditor(context, out var error) is not { } editor)
+        {
+            errors.Add(new ExecutionError(error!));
+        }
+        else if (ConfigurationLoader.Load(editor.FilePath, errors) is { } configuration)
+        {
+            await SelectConnectionAsync(context, configuration, errors, cancellationToken).ConfigureAwait(false);
+        }
+
+        if (errors.Count > 0)
+        {
+            ShowErrors(errors);
+            await ShowResultsAsync(context, true).ConfigureAwait(false);
+        }
+    }
+
+    private void ShowErrors(List<ExecutionError> errors)
+    {
+        AddMessages(errors);
+        Model.SelectMessages();
     }
 
     private Task ShowResultsAsync(IClientContext context, bool isFromEditor)
@@ -149,6 +219,11 @@ internal sealed class SqlExecutor
     private Task ChangeVisibilityAsync(bool isVisible, IClientContext context, CancellationToken cancellationToken)
     {
         isWindowVisible = isVisible;
+        if (isVisible)
+        {
+            RefreshConnections(context);
+        }
+
         if (!isVisible || !restoresFocus)
         {
             return Task.CompletedTask;
@@ -156,6 +231,14 @@ internal sealed class SqlExecutor
 
         restoresFocus = false;
         return EditorFocus.RestoreAsync(context, cancellationToken);
+    }
+
+    private void RefreshConnections(IClientContext context)
+    {
+        if (ActiveEditor.Find(context) is { IsSql: true, IsSelected: true } editor)
+        {
+            connections.Refresh(editor.FilePath);
+        }
     }
 
     private static async Task OpenAsync(MessageRow? row, IClientContext context, CancellationToken cancellationToken)

@@ -2,6 +2,8 @@ namespace BeaverKnife.ExecuteSql.VisualStudio.Results;
 
 using System.Runtime.Serialization;
 
+using BeaverKnife.ExecuteSql.VisualStudio.Connections;
+
 using Microsoft.VisualStudio.Extensibility.UI;
 
 [DataContract]
@@ -9,14 +11,18 @@ internal sealed class ResultModel : NotifyPropertyChangedObject
 {
     private readonly MessageTab messages = new();
 
-    public ResultModel(AsyncCommand executeCommand, AsyncCommand openCommand, AsyncCommand copyCommand, AsyncCommand visibilityCommand)
+    public ResultModel(ConnectionList connections, AsyncCommand executeCommand, AsyncCommand openCommand, AsyncCommand copyCommand, AsyncCommand visibilityCommand)
     {
+        Connections = connections;
         ExecuteCommand = executeCommand;
         OpenCommand = openCommand;
         CopyCommand = copyCommand;
         VisibilityCommand = visibilityCommand;
         Tabs = [messages];
     }
+
+    [DataMember]
+    public ConnectionList Connections { get; }
 
     [DataMember]
     public AsyncCommand ExecuteCommand { get; }
