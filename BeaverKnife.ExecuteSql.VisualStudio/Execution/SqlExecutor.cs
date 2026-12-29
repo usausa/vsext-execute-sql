@@ -7,10 +7,13 @@ using BeaverKnife.ExecuteSql.Core.Configuration;
 using BeaverKnife.ExecuteSql.Core.Protocol;
 using BeaverKnife.ExecuteSql.VisualStudio.Connections;
 using BeaverKnife.ExecuteSql.VisualStudio.Documents;
+using BeaverKnife.ExecuteSql.VisualStudio.Plans;
+using BeaverKnife.ExecuteSql.VisualStudio.Resources;
 using BeaverKnife.ExecuteSql.VisualStudio.Results;
 using BeaverKnife.ExecuteSql.VisualStudio.Settings;
 
 using Microsoft.VisualStudio.Extensibility;
+using Microsoft.VisualStudio.Extensibility.Settings;
 using Microsoft.VisualStudio.Extensibility.UI;
 using Microsoft.VisualStudio.RpcContracts.OpenDocument;
 
@@ -61,6 +64,7 @@ internal sealed class SqlExecutor
             new AsyncCommand((_, context, _) => setup?.Invoke(context) ?? Task.CompletedTask),
             new AsyncCommand((parameter, context, cancellationToken) => OpenAsync((parameter as MessageRow)?.Location, context, cancellationToken)),
             new AsyncCommand((parameter, _, cancellationToken) => CopyAsync(parameter as TableTab, cancellationToken)),
+            new AsyncCommand((parameter, context, cancellationToken) => SavePlanAsync(parameter as PlanTab, context, cancellationToken)),
             new AsyncCommand((parameter, context, cancellationToken) => ChangeVisibilityAsync(parameter is true, context, cancellationToken)));
         connections.Warned = x =>
         {
@@ -186,12 +190,30 @@ internal sealed class SqlExecutor
             return;
         }
 
-        var presenter = new ExecutionPresenter(Model, source, target.Provider, target.DisplayName);
+        var view = await context.Extensibility.Settings().ReadEffectiveValueAsync(ExecuteSqlSettings.PlanView, CancellationToken.None).ConfigureAwait(false);
+        var isGraph = view.ValueOrDefault(ExecuteSqlSettings.Tree) == ExecuteSqlSettings.Graph;
+        var presenter = new ExecutionPresenter(Model, source, target.Provider, target.DisplayName, x => new PlanTab(x, source.Path, isGraph, value => _ = SavePlanViewAsync(context, value)));
         var client = new ToolClient(tool, presenter.Receive, (x, cancellationToken) => ConfirmPrompt.AskAsync(context, x, target.DisplayName, cancellationToken));
         presenter.Complete(await RunAsync(x => client.RunAsync(target.CreateRequest(source.Text, plan), x), plan == PlanMode.Estimated ? "Getting the plan" : "Executing", target.DisplayName).ConfigureAwait(false));
         if (presenter.IsUpdateRequired)
         {
             OfferSetup(newSetup with { IsUpdate = true });
+        }
+    }
+
+    private async Task SavePlanViewAsync(IClientContext context, bool isGraph)
+    {
+        try
+        {
+            var response = await context.Extensibility.Settings().WriteAsync(x => x.WriteSetting(ExecuteSqlSettings.PlanView, isGraph ? ExecuteSqlSettings.Graph : ExecuteSqlSettings.Tree), Strings.PlanViewChange, CancellationToken.None).ConfigureAwait(false);
+            if (response.Result != SettingsWriteResponse.ResultCode.Success)
+            {
+                ShowWarning($"The plan view could not be saved. {response.Result}");
+            }
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            ShowWarning($"The plan view could not be saved. {ex.Message}");
         }
     }
 
@@ -464,6 +486,36 @@ internal sealed class SqlExecutor
         catch (Win32Exception ex)
         {
             Model.AddMessage(new MessageRow(MessageKind.Error, $"The result could not be copied. {ex.Message}"));
+            Model.SelectMessages();
+        }
+    }
+
+    private async Task SavePlanAsync(PlanTab? tab, IClientContext context, CancellationToken cancellationToken)
+    {
+        if (tab is null)
+        {
+            return;
+        }
+
+        var file = tab.CreateFile();
+        if (await context.Extensibility.Shell().ShowSaveAsFileDialogAsync(file.Options, cancellationToken).ConfigureAwait(false) is not { } path)
+        {
+            return;
+        }
+
+        if (File.Exists(path) && !await OverwritePrompt.AskAsync(context, path, cancellationToken).ConfigureAwait(false))
+        {
+            return;
+        }
+
+        try
+        {
+            await File.WriteAllTextAsync(path, file.Text, cancellationToken).ConfigureAwait(false);
+            Model.AddMessage(new MessageRow(MessageKind.Information, $"The plan was saved to '{path}'."));
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            Model.AddMessage(new MessageRow(MessageKind.Error, $"The plan could not be saved. {ex.Message}"));
             Model.SelectMessages();
         }
     }

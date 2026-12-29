@@ -22,6 +22,8 @@ internal sealed class ExecutionPresenter
 
     private readonly string connection;
 
+    private readonly Func<PlanEvent, PlanTab> createPlanTab;
+
     private readonly List<ResultSetEndEvent> results = [];
 
     private TableColumn[] columns = [];
@@ -40,12 +42,13 @@ internal sealed class ExecutionPresenter
 
     private EndEvent? completion;
 
-    public ExecutionPresenter(ResultModel model, SqlSource source, DatabaseProvider provider, string connection)
+    public ExecutionPresenter(ResultModel model, SqlSource source, DatabaseProvider provider, string connection, Func<PlanEvent, PlanTab> createPlanTab)
     {
         this.model = model;
         this.source = source;
         this.provider = provider;
         this.connection = connection;
+        this.createPlanTab = createPlanTab;
     }
 
     public bool IsUpdateRequired { get; private set; }
@@ -145,7 +148,7 @@ internal sealed class ExecutionPresenter
         planCount++;
         if (planTab is null)
         {
-            planTab = new PlanTab(plan);
+            planTab = createPlanTab(plan);
             model.AddPlan(planTab);
         }
         else if (planCount <= MaxPlans)

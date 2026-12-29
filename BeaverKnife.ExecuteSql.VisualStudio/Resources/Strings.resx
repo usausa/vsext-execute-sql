@@ -21,7 +21,16 @@
   <data name="ConnectionDialogTitle" xml:space="preserve">
     <value>SQL Connection</value>
   </data>
+  <data name="OverwriteChoice" xml:space="preserve">
+    <value>Replace</value>
+  </data>
+  <data name="PlanViewChange" xml:space="preserve">
+    <value>Change the plan view</value>
+  </data>
   <data name="ResultWindowTitle" xml:space="preserve">
     <value>SQL Results</value>
+  </data>
+  <data name="SavePlanTitle" xml:space="preserve">
+    <value>Save Plan</value>
   </data>
 </root>

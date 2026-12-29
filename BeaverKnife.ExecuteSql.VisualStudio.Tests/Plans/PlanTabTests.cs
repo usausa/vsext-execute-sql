@@ -2,11 +2,13 @@ namespace BeaverKnife.ExecuteSql.VisualStudio.Plans;
 
 public sealed class PlanTabTests
 {
-    private readonly PlanTab tab = new(PlanSamples.CreateEvent(PlanSamples.CreateStatement("SELECT\r\n  1") with { ElapsedMs = 1234.5 }));
+    private readonly List<bool> views = [];
+
+    private readonly PlanTab tab;
 
     public PlanTabTests()
     {
-        tab.IsReady = true;
+        tab = new PlanTab(PlanSamples.CreateEvent(PlanSamples.CreateStatement("SELECT\r\n  1") with { ElapsedMs = 1234.5 }), @"C:\App\query.sql", false, views.Add) { IsReady = true };
     }
 
     [Fact]
@@ -47,5 +49,30 @@ public sealed class PlanTabTests
 
         tab.IsTree = true;
         Assert.False(tab.IsGraph);
+        Assert.Equal([true, false], views);
+    }
+
+    [Fact]
+    public void GraphIsShownFirst()
+    {
+        var graph = new PlanTab(PlanSamples.CreateEvent(), "query.sql", true, views.Add);
+
+        Assert.True(graph.IsGraph);
+        Assert.NotNull(graph.Current.Graph);
+        Assert.Empty(views);
+    }
+
+    [Fact]
+    public void SelectedPlanIsSaved()
+    {
+        Assert.Equal("query.json", tab.CreateFile().Options.InitialFileName);
+
+        tab.Add(PlanSamples.CreateEvent() with { Format = "sqlserver-xml", Raw = "<x />" });
+        Assert.Equal("query-1.json", tab.CreateFile().Options.InitialFileName);
+
+        tab.SelectedIndex = 1;
+        var file = tab.CreateFile();
+        Assert.Equal("query-2.sqlplan", file.Options.InitialFileName);
+        Assert.Equal("<x />", file.Text);
     }
 }

@@ -18,8 +18,10 @@ public sealed class ExecutionPresenterTests
     public ExecutionPresenterTests()
     {
         model.Tabs[0].IsReady = true;
-        presenter = new ExecutionPresenter(model, new SqlSource(FilePath, "x", 3, 5), DatabaseProvider.Sqlite, "dev: app.db");
+        presenter = new ExecutionPresenter(model, new SqlSource(FilePath, "x", 3, 5), DatabaseProvider.Sqlite, "dev: app.db", CreatePlanTab);
     }
+
+    private static PlanTab CreatePlanTab(PlanEvent plan) => new(plan, FilePath, false, static _ => { });
 
     [Fact]
     public void MessagesAreShown()
@@ -311,7 +313,7 @@ public sealed class ExecutionPresenterTests
     [Fact]
     public void ServerMayContinueAfterTermination()
     {
-        new ExecutionPresenter(model, new SqlSource(FilePath, "x", 3, 5), DatabaseProvider.MySql, "dev: app").Complete(new ToolOutcome(-1, string.Empty, true));
+        new ExecutionPresenter(model, new SqlSource(FilePath, "x", 3, 5), DatabaseProvider.MySql, "dev: app", CreatePlanTab).Complete(new ToolOutcome(-1, string.Empty, true));
 
         Assert.Equal(
             [

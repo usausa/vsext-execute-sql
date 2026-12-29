@@ -12,7 +12,7 @@ internal sealed class ResultModel : NotifyPropertyChangedObject
 {
     private readonly MessageTab messages = new();
 
-    public ResultModel(ConnectionList connections, AsyncCommand executeCommand, AsyncCommand estimatedPlanCommand, AsyncCommand actualPlanCommand, AsyncCommand cancelCommand, AsyncCommand setupCommand, AsyncCommand openCommand, AsyncCommand copyCommand, AsyncCommand visibilityCommand)
+    public ResultModel(ConnectionList connections, AsyncCommand executeCommand, AsyncCommand estimatedPlanCommand, AsyncCommand actualPlanCommand, AsyncCommand cancelCommand, AsyncCommand setupCommand, AsyncCommand openCommand, AsyncCommand copyCommand, AsyncCommand savePlanCommand, AsyncCommand visibilityCommand)
     {
         Connections = connections;
         ExecuteCommand = executeCommand;
@@ -23,6 +23,7 @@ internal sealed class ResultModel : NotifyPropertyChangedObject
         SetupCommand = setupCommand;
         OpenCommand = openCommand;
         CopyCommand = copyCommand;
+        SavePlanCommand = savePlanCommand;
         VisibilityCommand = visibilityCommand;
         Tabs = [messages];
     }
@@ -50,6 +51,9 @@ internal sealed class ResultModel : NotifyPropertyChangedObject
 
     [DataMember]
     public AsyncCommand CopyCommand { get; }
+
+    [DataMember]
+    public AsyncCommand SavePlanCommand { get; }
 
     [DataMember]
     public AsyncCommand VisibilityCommand { get; }

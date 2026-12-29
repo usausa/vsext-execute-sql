@@ -7,6 +7,10 @@
   "BeaverKnife.ExecuteSql.VisualStudio.Commands.ShowEstimatedPlanCommand.DisplayName": "Show Estimated SQL Plan",
   "BeaverKnife.ExecuteSql.VisualStudio.Commands.ShowResultsCommand.DisplayName": "SQL Results",
   "BeaverKnife.ExecuteSql.VisualStudio.Settings.Category.DisplayName": "Execute SQL",
+  "BeaverKnife.ExecuteSql.VisualStudio.Settings.PlanView.Description": "The view of an execution plan. The view selected last is kept.",
+  "BeaverKnife.ExecuteSql.VisualStudio.Settings.PlanView.DisplayName": "Plan view",
+  "BeaverKnife.ExecuteSql.VisualStudio.Settings.PlanView.Graph": "Graph",
+  "BeaverKnife.ExecuteSql.VisualStudio.Settings.PlanView.Tree": "Tree",
   "BeaverKnife.ExecuteSql.VisualStudio.Settings.ToolFolder.Description": "The folder of the tools. If empty, '%USERPROFILE%\\.dotnet\\tools' is used.",
   "BeaverKnife.ExecuteSql.VisualStudio.Settings.ToolFolder.DisplayName": "Tool folder"
 }

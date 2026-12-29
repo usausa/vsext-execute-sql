@@ -20,14 +20,21 @@ internal sealed class PlanTab : ResultTab
         </DataTemplate>
         """;
 
+    private readonly string sqlPath;
+
+    private readonly Action<bool>? viewChanged;
+
     private readonly List<PlanEvent> plans;
 
-    public PlanTab(PlanEvent plan)
+    public PlanTab(PlanEvent plan, string sqlPath, bool isGraph, Action<bool> viewChanged)
         : base("Plan")
     {
+        this.sqlPath = sqlPath;
         plans = [plan];
         Statements = [CreateTitle(plan.Statement, 1)];
         Current = new PlanView(plan);
+        IsGraph = isGraph;
+        this.viewChanged = viewChanged;
     }
 
     [DataMember]
@@ -70,6 +77,7 @@ internal sealed class PlanTab : ResultTab
             {
                 RaiseNotifyPropertyChangedEvent(nameof(IsTree));
                 CreateGraph(Current);
+                viewChanged?.Invoke(value);
             }
         }
     }
@@ -81,6 +89,13 @@ internal sealed class PlanTab : ResultTab
             plans.Add(plan);
             Statements.Add(CreateTitle(plan.Statement, plans.Count));
         });
+    }
+
+    public PlanFile CreateFile()
+    {
+        PlanFile? file = null;
+        Read(() => file = new PlanFile(sqlPath, plans[SelectedIndex], plans.Count == 1 ? null : SelectedIndex + 1));
+        return file!;
     }
 
     private void ShowSelected()

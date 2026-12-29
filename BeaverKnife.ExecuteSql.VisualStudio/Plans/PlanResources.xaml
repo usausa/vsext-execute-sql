@@ -405,6 +405,12 @@
                         <TextBlock Text="Graph" Margin="4,0,0,0" />
                     </StackPanel>
                 </RadioButton>
+                <Button DockPanel.Dock="Right" Command="{Binding DataContext.SavePlanCommand, RelativeSource={RelativeSource AncestorType=TabControl}}" CommandParameter="{Binding}" AutomationProperties.AutomationId="SavePlan" Padding="6,1" Margin="12,0,0,0">
+                    <StackPanel Orientation="Horizontal">
+                        <vs:Image Source="KnownMonikers.Save" />
+                        <TextBlock Text="Save Plan" Margin="4,0,0,0" />
+                    </StackPanel>
+                </Button>
                 <TextBlock DockPanel.Dock="Right" Text="{Binding Current.Summary}" VerticalAlignment="Center" Margin="12,0,0,0" />
                 <ComboBox ItemsSource="{Binding Statements}" SelectedIndex="{Binding SelectedIndex, Mode=TwoWay}" Margin="8,0,0,0" AutomationProperties.AutomationId="PlanStatements" />
             </DockPanel>

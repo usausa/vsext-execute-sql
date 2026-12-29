@@ -85,11 +85,38 @@ namespace BeaverKnife.ExecuteSql.VisualStudio.Resources {
         }
         
         /// <summary>
+        ///   Looks up a localized string similar to Replace.
+        /// </summary>
+        internal static string OverwriteChoice {
+            get {
+                return ResourceManager.GetString("OverwriteChoice", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Change the plan view.
+        /// </summary>
+        internal static string PlanViewChange {
+            get {
+                return ResourceManager.GetString("PlanViewChange", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Looks up a localized string similar to SQL Results.
         /// </summary>
         internal static string ResultWindowTitle {
             get {
                 return ResourceManager.GetString("ResultWindowTitle", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Save Plan.
+        /// </summary>
+        internal static string SavePlanTitle {
+            get {
+                return ResourceManager.GetString("SavePlanTitle", resourceCulture);
             }
         }
     }
