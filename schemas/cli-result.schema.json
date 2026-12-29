@@ -3,18 +3,20 @@
   "$id": "https://raw.githubusercontent.com/usausa/vsext-execute-sql/main/schemas/cli-result.schema.json",
   "title": "execute-sql CLI result (run --format json)",
   "type": "object",
-  "required": [ "results", "affected", "messages", "errors", "status", "elapsedMs" ],
+  "required": [ "results", "affected", "messages", "plans", "errors", "status", "elapsedMs" ],
   "properties": {
     "server": { "type": "string", "description": "Name and version of the database. Not written when the connection failed." },
     "results": { "type": "array", "items": { "$ref": "#/$defs/result" } },
     "affected": { "type": "array", "items": { "$ref": "#/$defs/affected" } },
     "messages": { "type": "array", "items": { "$ref": "#/$defs/message" } },
+    "plans": { "type": "array", "items": { "$ref": "#/$defs/plan" } },
     "errors": { "type": "array", "items": { "$ref": "#/$defs/error" } },
     "status": { "enum": [ "ok", "error", "canceled" ] },
     "elapsedMs": { "type": "number", "minimum": 0, "description": "Time in milliseconds from the connection to the end." }
   },
   "$defs": {
     "nonNegativeInteger": { "type": "integer", "minimum": 0 },
+    "nonNegativeNumber": { "type": "number", "minimum": 0 },
     "positiveInteger": { "type": "integer", "minimum": 1 },
     "result": {
       "type": "object",
@@ -57,6 +59,70 @@
         "text": { "type": "string" }
       }
     },
+    "plan": {
+      "type": "object",
+      "required": [ "mode", "format", "raw", "statement" ],
+      "properties": {
+        "mode": { "enum": [ "estimated", "actual" ] },
+        "format": { "type": "string", "description": "Format of 'raw'." },
+        "raw": { "type": "string", "description": "Plan as returned by the database." },
+        "statement": { "$ref": "#/$defs/planStatement" }
+      }
+    },
+    "planStatement": {
+      "type": "object",
+      "description": "Values that the database does not return are not written.",
+      "required": [ "text", "type", "root" ],
+      "properties": {
+        "text": { "type": "string" },
+        "type": { "type": "string", "description": "Keyword of the statement." },
+        "cost": { "$ref": "#/$defs/nonNegativeNumber" },
+        "elapsedMs": { "$ref": "#/$defs/nonNegativeNumber" },
+        "cpuMs": { "$ref": "#/$defs/nonNegativeNumber" },
+        "planningMs": { "$ref": "#/$defs/nonNegativeNumber" },
+        "properties": { "$ref": "#/$defs/planProperties" },
+        "warnings": { "type": "array", "items": { "type": "string" } },
+        "suggestions": { "type": "array", "items": { "type": "string" }, "description": "Missing indexes." },
+        "root": { "$ref": "#/$defs/planOperator" }
+      }
+    },
+    "planOperator": {
+      "type": "object",
+      "description": "Values that the database does not return are not written.",
+      "required": [ "id", "kind", "name" ],
+      "properties": {
+        "id": { "$ref": "#/$defs/nonNegativeInteger" },
+        "kind": { "enum": [ "other", "tableScan", "indexScan", "indexSeek", "lookup", "join", "aggregate", "sort", "limit", "filter", "compute", "union", "materialize", "exchange", "modify", "function", "constant" ] },
+        "name": { "type": "string", "description": "Name in the database." },
+        "detail": { "type": "string" },
+        "role": { "type": "string" },
+        "object": {
+          "type": "object",
+          "properties": {
+            "schema": { "type": "string" },
+            "table": { "type": "string" },
+            "index": { "type": "string" },
+            "alias": { "type": "string" }
+          }
+        },
+        "condition": { "type": "string" },
+        "estimatedRows": { "$ref": "#/$defs/nonNegativeNumber", "description": "Total of all loops." },
+        "actualRows": { "$ref": "#/$defs/nonNegativeNumber", "description": "Total of all loops." },
+        "loops": { "$ref": "#/$defs/nonNegativeNumber" },
+        "cost": { "$ref": "#/$defs/nonNegativeNumber", "description": "Includes the children." },
+        "selfCost": { "$ref": "#/$defs/nonNegativeNumber" },
+        "elapsedMs": { "$ref": "#/$defs/nonNegativeNumber", "description": "Includes the children." },
+        "selfMs": { "$ref": "#/$defs/nonNegativeNumber" },
+        "cpuMs": { "$ref": "#/$defs/nonNegativeNumber" },
+        "logicalReads": { "$ref": "#/$defs/nonNegativeNumber", "description": "Pages. Does not include the children." },
+        "physicalReads": { "$ref": "#/$defs/nonNegativeNumber", "description": "Pages. Does not include the children." },
+        "workers": { "$ref": "#/$defs/nonNegativeInteger" },
+        "warnings": { "type": "array", "items": { "type": "string" } },
+        "properties": { "$ref": "#/$defs/planProperties" },
+        "children": { "type": "array", "items": { "$ref": "#/$defs/planOperator" } }
+      }
+    },
+    "planProperties": { "type": "object", "additionalProperties": { "type": "string" } },
     "error": {
       "type": "object",
       "required": [ "text" ],

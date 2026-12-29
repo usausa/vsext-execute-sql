@@ -2,6 +2,8 @@ namespace BeaverKnife.ExecuteSql.Core.Protocol;
 
 using System.Text.Json;
 
+using BeaverKnife.ExecuteSql.Core.Plans;
+
 public sealed class EventReaderTests
 {
     [Fact]
@@ -35,6 +37,7 @@ public sealed class EventReaderTests
         var resultSet = Assert.IsType<ResultSetEvent>(EventReader.Read("""{"event":"resultSet","index":0,"columns":[{"name":"a","type":"date","kind":"date"}]}"""));
 
         Assert.Equal(new ResultColumn("a", "date", ColumnKind.Text, null), Assert.Single(resultSet.Columns));
+        Assert.Equal(PlanKind.Other, Assert.IsType<PlanEvent>(EventReader.Read("""{"event":"plan","mode":"actual","format":"a","raw":"","statement":{"text":"","type":"","root":{"id":1,"kind":"new","name":"a"}}}""")).Statement.Root.Kind);
         Assert.Equal(new MessageEvent(MessageSeverity.Info, "a"), EventReader.Read("""{"event":"message","severity":"debug","text":"a"}"""));
     }
 
@@ -53,6 +56,10 @@ public sealed class EventReaderTests
     [InlineData("""{"event":"rows","index":0,"rows":[1]}""")]
     [InlineData("""{"event":"rows","index":0,"rows":{}}""")]
     [InlineData("""{"event":"error","text":"a","line":1.5}""")]
+    [InlineData("""{"event":"plan","mode":"other","format":"a","raw":"","statement":{"text":"","type":"","root":{"id":1,"kind":"join","name":"a"}}}""")]
+    [InlineData("""{"event":"plan","mode":"actual","format":"a","raw":"","statement":{"text":"","type":""}}""")]
+    [InlineData("""{"event":"plan","mode":"actual","format":"a","raw":"","statement":{"text":"","type":"","root":{"id":1,"kind":"join","name":"a","properties":{"b":1}}}}""")]
+    [InlineData("""{"event":"plan","mode":"actual","format":"a","raw":"","statement":{"text":"","type":"","root":{"id":1,"kind":"join","name":"a","cost":"1"}}}""")]
     [InlineData("""{"event":"end","status":"done","elapsedMs":1}""")]
     [InlineData("""{"event":"end","status":"ok","elapsedMs":"1"}""")]
     [InlineData("""{"event":"end","status":"ok","elapsedMs":1}{}""")]

@@ -16,6 +16,8 @@ internal sealed class PostgresEngine : IDatabaseEngine
 
     public (string Singular, string Plural) UnitName => ("statement", "statements");
 
+    public bool SupportsPlans => false;
+
     public IReadOnlyList<ExecutionUnit> Split(string sql) => PostgresStatementReader.Read(sql);
 
     public IReadOnlyList<StatementChange> FindChanges(ExecutionUnit unit) => PostgresChangeFinder.Find(unit);
@@ -26,7 +28,7 @@ internal sealed class PostgresEngine : IDatabaseEngine
         return new DatabaseTarget(GetAddress(builder), String.IsNullOrEmpty(builder.Database) ? null : builder.Database);
     }
 
-    public async Task<IDatabaseSession> OpenAsync(string connectionString, IReadOnlyList<ExecutionUnit> units, bool isReadOnly, int commandTimeout, CancellationToken cancellationToken)
+    public async Task<IDatabaseSession> OpenAsync(string connectionString, IReadOnlyList<ExecutionUnit> units, SessionOptions options, CancellationToken cancellationToken)
     {
         AppContext.SetSwitch(RewritingSwitch, false);
         var builder = ReadConnectionString(connectionString);
@@ -34,7 +36,7 @@ internal sealed class PostgresEngine : IDatabaseEngine
         builder.IncludeErrorDetail = true;
         builder.Encoding = PostgresSession.ClientEncoding;
         builder.ClientEncoding = PostgresSession.ClientEncoding;
-        if (isReadOnly)
+        if (options.IsReadOnly)
         {
             builder.Options = $"{builder.Options ?? Environment.GetEnvironmentVariable("PGOPTIONS")} -c default_transaction_read_only=on";
         }
@@ -55,7 +57,7 @@ internal sealed class PostgresEngine : IDatabaseEngine
             throw ex is PostgresException error ? new ConnectionException(error.SqlState, $"{text} {error.MessageText}", null) : new ConnectionException(null, text, ex);
         }
 
-        return new PostgresSession(dataSource, connection, isReadOnly, commandTimeout);
+        return new PostgresSession(dataSource, connection, options.IsReadOnly, options.CommandTimeout);
     }
 
     private static async Task SetConnectionCheckAsync(NpgsqlConnection connection, CancellationToken cancellationToken)

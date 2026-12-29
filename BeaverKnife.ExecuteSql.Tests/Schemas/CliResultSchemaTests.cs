@@ -3,6 +3,7 @@ namespace BeaverKnife.ExecuteSql.Schemas;
 using System.Text;
 using System.Text.Json.Nodes;
 
+using BeaverKnife.ExecuteSql.Core.Plans;
 using BeaverKnife.ExecuteSql.Core.Protocol;
 using BeaverKnife.ExecuteSql.Tools;
 using BeaverKnife.ExecuteSql.Tools.Output;
@@ -23,6 +24,18 @@ public sealed class CliResultSchemaTests
         var result = await client.RunAsync(new SqliteEngine(), "run", "-", "--connection-string", $"Data Source={dataSource}", "--format", "json");
 
         Assert.Equal((exitCode, string.Empty), (result.ExitCode, result.Error));
+        Assert.Empty(SchemaValidator.Validate(SchemaValidator.CliResult, result.Output));
+    }
+
+    [Theory]
+    [InlineData("estimated")]
+    [InlineData("actual")]
+    public async Task PlanMatchesSchema(string plan)
+    {
+        var client = new CliClient { Input = "CREATE TABLE t (a, b); SELECT * FROM t JOIN t u ON t.a = u.b ORDER BY 1;"u8.ToArray() };
+
+        var result = await client.RunAsync(new SqliteEngine(), "run", "-", "--connection-string", "Data Source=:memory:", "--format", "json", "--plan", plan, "--continue-on-error");
+
         Assert.Empty(SchemaValidator.Validate(SchemaValidator.CliResult, result.Output));
     }
 
@@ -52,6 +65,22 @@ public sealed class CliResultSchemaTests
     [InlineData("messages/0/severity", null)]
     [InlineData("messages/0/severity", "\"error\"")]
     [InlineData("messages/0/text", null)]
+    [InlineData("plans", null)]
+    [InlineData("plans/0/mode", "\"none\"")]
+    [InlineData("plans/0/format", null)]
+    [InlineData("plans/0/raw", null)]
+    [InlineData("plans/0/statement", null)]
+    [InlineData("plans/0/statement/text", null)]
+    [InlineData("plans/0/statement/type", null)]
+    [InlineData("plans/0/statement/root", null)]
+    [InlineData("plans/0/statement/cost", "\"1\"")]
+    [InlineData("plans/0/statement/properties/p", "1")]
+    [InlineData("plans/0/statement/root/id", null)]
+    [InlineData("plans/0/statement/root/kind", "\"new\"")]
+    [InlineData("plans/0/statement/root/name", null)]
+    [InlineData("plans/0/statement/root/selfMs", "-1")]
+    [InlineData("plans/0/statement/root/object/table", "1")]
+    [InlineData("plans/0/statement/root/children/0/name", null)]
     [InlineData("errors/0/code", "1")]
     [InlineData("errors/0/text", null)]
     [InlineData("errors/0/line", null)]
@@ -73,6 +102,8 @@ public sealed class CliResultSchemaTests
 
         Assert.Equal(ProtocolNames.ExecutionStatuses.Names, GetNames(definitions["properties"]!["status"]!));
         Assert.Equal(ProtocolNames.ColumnKinds.Names, GetNames(definitions["$defs"]!["column"]!["properties"]!["kind"]!));
+        Assert.Equal(ProtocolNames.PlanModes.Names.Skip(1), GetNames(definitions["$defs"]!["plan"]!["properties"]!["mode"]!));
+        Assert.Equal(ProtocolNames.PlanKinds.Names, GetNames(definitions["$defs"]!["planOperator"]!["properties"]!["kind"]!));
         Assert.Equal(ProtocolNames.MessageSeverities.Names, GetNames(definitions["$defs"]!["message"]!["properties"]!["severity"]!));
     }
 
@@ -88,9 +119,21 @@ public sealed class CliResultSchemaTests
         output.Write(new ResultSetEndEvent(0, 2, 2));
         output.Write(new AffectedEvent(1, "UPDATE"));
         output.Write(new MessageEvent(MessageSeverity.Info, "a"));
+        output.Write(new PlanEvent(PlanMode.Actual, "a", string.Empty, CreateStatement()));
         output.Write(new ErrorEvent("1", "a") { Line = 1, Column = 1 });
         output.Write(new EndEvent(ExecutionStatus.Error, 1.5));
         return Encoding.UTF8.GetString(stream.ToArray());
+    }
+
+    private static PlanStatement CreateStatement()
+    {
+        var root = new PlanOperator(0, PlanKind.Sort, "a")
+        {
+            SelfMs = 1,
+            Target = new PlanObject { Table = "t" },
+            Children = [new PlanOperator(1, PlanKind.TableScan, "b")]
+        };
+        return new PlanStatement("a", "SELECT", root) { Cost = 1, Properties = [new PlanProperty("p", "q")] };
     }
 
     private static string Modify(string json, string location, string? value)

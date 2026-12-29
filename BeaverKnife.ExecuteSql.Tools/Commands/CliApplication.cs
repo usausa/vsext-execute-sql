@@ -48,6 +48,11 @@ public sealed class CliApplication
         DefaultValueFactory = static _ => 0
     };
 
+    private readonly Option<PlanMode> planOption = new("--plan")
+    {
+        Description = "Show execution plans. 'estimated' does not execute the SQL, 'actual' executes it."
+    };
+
     private readonly Option<bool> continueOnErrorOption = new("--continue-on-error")
     {
         Description = "Execute the remaining statements after an error."
@@ -130,6 +135,7 @@ public sealed class CliApplication
         fileArgument.Validators.Add(ValidateFile);
         connectionStringOption.Validators.Add(ValidateConnectionString);
         formatOption.AcceptOnlyFromAmong(OutputFormats.All);
+        planOption.AcceptOnlyFromAmong("estimated", "actual");
         var command = new Command("run", "Execute a SQL file.")
         {
             fileArgument,
@@ -137,10 +143,12 @@ public sealed class CliApplication
             connectionStringOption,
             formatOption,
             maxRowsOption,
+            planOption,
             continueOnErrorOption,
             yesOption
         };
         command.Validators.Add(ValidateConnection);
+        command.Validators.Add(ValidatePlan);
         command.SetAction((parseResult, token) => new RunHandler(engine, environment).RunAsync(CreateRunOptions(parseResult), token));
         return command;
     }
@@ -183,11 +191,20 @@ public sealed class CliApplication
         }
     }
 
+    private void ValidatePlan(CommandResult result)
+    {
+        if ((result.GetResult(planOption) is not null) && (result.GetResult(formatOption)?.Tokens is [{ Value: OutputFormats.Csv or OutputFormats.Tsv }]))
+        {
+            result.AddError($"'{planOption.Name}' cannot be used with '{formatOption.Name} {result.GetValue(formatOption)}'.");
+        }
+    }
+
     private RunOptions CreateRunOptions(ParseResult parseResult) => new(parseResult.GetRequiredValue(fileArgument), parseResult.GetRequiredValue(formatOption))
     {
         Connection = parseResult.GetValue(connectionOption),
         ConnectionString = parseResult.GetValue(connectionStringOption),
         MaxRows = parseResult.GetValue(maxRowsOption),
+        Plan = parseResult.GetValue(planOption),
         ContinueOnError = parseResult.GetValue(continueOnErrorOption),
         IsConfirmed = parseResult.GetValue(yesOption)
     };

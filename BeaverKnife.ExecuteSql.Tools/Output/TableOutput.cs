@@ -33,20 +33,29 @@ internal sealed class TableOutput : IExecutionOutput
         {
             case ResultSetEvent resultSet:
                 CanRestart = false;
-                columns = resultSet.Columns.Select(static x => new TableColumn(x)).ToArray();
-                positions = new int[columns.Length];
+                StartTable(resultSet.Columns);
                 break;
             case RowsEvent x:
                 AddRows(x.Rows);
                 break;
             case ResultSetEndEvent resultSetEnd:
-                WriteTable(resultSetEnd);
-                rows.Clear();
+                WriteTable(RowCountText.Format(resultSetEnd));
+                WriteEnd();
+                break;
+            case PlanEvent plan:
+                CanRestart = false;
+                WritePlan(plan);
                 break;
             default:
                 messages.Write(value);
                 break;
         }
+    }
+
+    private void StartTable(IReadOnlyList<ResultColumn> resultColumns)
+    {
+        columns = resultColumns.Select(static x => new TableColumn(x)).ToArray();
+        positions = new int[columns.Length];
     }
 
     private void AddRows(IReadOnlyList<string?[]> values)
@@ -68,7 +77,7 @@ internal sealed class TableOutput : IExecutionOutput
         return row;
     }
 
-    private void WriteTable(ResultSetEndEvent resultSetEnd)
+    private void WriteTable(string summary)
     {
         WriteNames();
         writer.WriteLine($"-{String.Join("-+-", columns.Select(static x => new string('-', x.Width)))}-");
@@ -77,9 +86,29 @@ internal sealed class TableOutput : IExecutionOutput
             WriteRow(row);
         }
 
-        writer.WriteLine(RowCountText.Format(resultSetEnd));
+        writer.WriteLine(summary);
+    }
+
+    private void WriteEnd()
+    {
+        rows.Clear();
         writer.WriteLine();
         writer.Flush();
+    }
+
+    private void WritePlan(PlanEvent plan)
+    {
+        var (planColumns, planRows) = PlanTable.Create(plan.Statement.Root);
+        writer.WriteLine(PlanText.FormatTitle(plan.Statement));
+        StartTable(planColumns);
+        AddRows(planRows);
+        WriteTable(PlanText.FormatSummary(plan));
+        foreach (var line in PlanText.GetNotes(plan.Statement))
+        {
+            writer.WriteLine(TableText.Escape(line));
+        }
+
+        WriteEnd();
     }
 
     private void WriteNames()

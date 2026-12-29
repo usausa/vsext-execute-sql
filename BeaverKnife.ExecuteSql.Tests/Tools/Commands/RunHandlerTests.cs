@@ -234,6 +234,17 @@ public sealed class RunHandlerTests : IDisposable
         Assert.Equal(new CliResult(0, output, error), result with { Output = result.Output.ReplaceLineEndings("\n"), Error = result.Error.ReplaceLineEndings("\n") });
     }
 
+    [Theory]
+    [InlineData("estimated", "SELECT 1 AS a\n       operation       \n-----------------------\n SELECT\n └ SCAN (CONSTANT ROW)\n(estimated plan)\n\n")]
+    [InlineData("actual", " a \n---\n 1\n(1 row)\n\nSELECT 1")]
+    public async Task PlanIsWritten(string plan, string output)
+    {
+        var result = await RunSqliteAsync("SELECT 1 AS a;", "--plan", plan);
+
+        Assert.Equal((0, string.Empty), (result.ExitCode, result.Error));
+        Assert.StartsWith(output, result.Output.ReplaceLineEndings("\n"), StringComparison.Ordinal);
+    }
+
     [Fact]
     public async Task LimitsOfConfigurationAreNotUsed()
     {
@@ -283,7 +294,7 @@ public sealed class RunHandlerTests : IDisposable
     [InlineData("table", "Canceled.", "")]
     [InlineData("csv", "Canceled.", "")]
     [InlineData("tsv", "Canceled.", "")]
-    [InlineData("json", "", """{"results":[],"affected":[],"messages":[],"errors":[],"status":"canceled","elapsedMs":""")]
+    [InlineData("json", "", """{"results":[],"affected":[],"messages":[],"plans":[],"errors":[],"status":"canceled","elapsedMs":""")]
     [InlineData("ndjson", "", """{"event":"end","status":"canceled","elapsedMs":""")]
     public async Task CancelIsReported(string format, string error, string output)
     {

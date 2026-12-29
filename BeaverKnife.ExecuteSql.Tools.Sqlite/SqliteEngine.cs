@@ -16,6 +16,8 @@ internal sealed class SqliteEngine : IDatabaseEngine
 
     public (string Singular, string Plural) UnitName => ("statement", "statements");
 
+    public bool SupportsPlans => true;
+
     public IReadOnlyList<ExecutionUnit> Split(string sql) => StatementReader.Read(sql, Syntax, IsComplete);
 
     private static bool IsComplete(string sql, IReadOnlyList<SqlToken> tokens) =>
@@ -47,7 +49,7 @@ internal sealed class SqliteEngine : IDatabaseEngine
 
     public DatabaseTarget GetTarget(string connectionString) => new(ConnectionStringReader.Read<SqliteConnectionStringBuilder>(connectionString).DataSource, null);
 
-    public async Task<IDatabaseSession> OpenAsync(string connectionString, IReadOnlyList<ExecutionUnit> units, bool isReadOnly, int commandTimeout, CancellationToken cancellationToken)
+    public async Task<IDatabaseSession> OpenAsync(string connectionString, IReadOnlyList<ExecutionUnit> units, SessionOptions options, CancellationToken cancellationToken)
     {
         var builder = ConnectionStringReader.Read<SqliteConnectionStringBuilder>(connectionString);
         builder.Pooling = false;
@@ -67,7 +69,7 @@ internal sealed class SqliteEngine : IDatabaseEngine
             throw new ConnectionException(ex.SqliteErrorCode.ToString(CultureInfo.InvariantCulture), $"Cannot open '{GetFullPath(builder.DataSource)}'.", ex);
         }
 
-        return new SqliteSession(connection, commandTimeout);
+        return new SqliteSession(connection, options);
     }
 
     private static string GetFullPath(string dataSource) =>

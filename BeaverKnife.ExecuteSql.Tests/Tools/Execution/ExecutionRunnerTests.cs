@@ -378,6 +378,61 @@ public sealed class ExecutionRunnerTests
         Assert.Equal(["""{"event":"error","text":"Execution plans are not supported. Nothing was executed."}"""], result.Body);
     }
 
+    [Theory]
+    [InlineData(ConfirmMode.WithoutWhere)]
+    [InlineData(ConfirmMode.Changes)]
+    public async Task EstimatedPlanIsNotConfirmed(ConfirmMode confirm)
+    {
+        var engine = new FakeEngine { SupportsPlans = true };
+
+        var result = await RequestClient.RunAsync(engine, RequestClient.CreateRequest("PLAN; ALL;", plan: PlanMode.Estimated, confirm: confirm));
+
+        Assert.Equal(["open Data Source=:memory: 1 Estimated", "execute PLAN;", "execute ALL;", "close"], engine.Calls);
+        Assert.Equal(0, result.ExitCode);
+        Assert.IsType<PlanEvent>(Assert.Single(result.Events, static x => x is not (StartEvent or EndEvent)));
+    }
+
+    [Fact]
+    public async Task ActualPlanIsConfirmed()
+    {
+        var input = new RequestInput();
+        var engine = new FakeEngine { SupportsPlans = true };
+
+        var result = await RequestClient.RunAsync(engine, RequestClient.CreateRequest("ALL;", plan: PlanMode.Actual, confirm: ConfirmMode.WithoutWhere), input, _ => input.Close());
+
+        Assert.Empty(engine.Calls);
+        Assert.Equal(130, result.ExitCode);
+    }
+
+    [Fact]
+    public async Task ActualPlanIsReadOnly()
+    {
+        var engine = new FakeEngine { SupportsPlans = true };
+
+        await RequestClient.RunAsync(engine, RequestClient.CreateRequest("PLAN;", plan: PlanMode.Actual, confirm: ConfirmMode.Changes));
+
+        Assert.Equal("open Data Source=:memory: 1 read-only Actual", engine.Calls[0]);
+    }
+
+    [Theory]
+    [InlineData("a;", PlanMode.Estimated, 0, """{"event":"message","severity":"info","text":"There is no execution plan for the SQL."}""")]
+    [InlineData("a;", PlanMode.Actual, 0, """{"event":"message","severity":"info","text":"There is no execution plan for the SQL."}""")]
+    [InlineData("a;", PlanMode.None, 0)]
+    [InlineData("FAIL;", PlanMode.Estimated, 1, """{"event":"error","text":"failed","line":1,"column":1}""")]
+    public async Task MissingPlanIsReported(string sql, PlanMode plan, int exitCode, params string[] body)
+    {
+        var engine = new FakeEngine
+        {
+            SupportsPlans = true,
+            Execute = static (unit, _) => unit.Keyword == "FAIL" ? Task.FromException(new InvalidOperationException("failed")) : Task.CompletedTask
+        };
+
+        var result = await RequestClient.RunAsync(engine, RequestClient.CreateRequest(sql, plan: plan));
+
+        Assert.Equal(exitCode, result.ExitCode);
+        Assert.Equal(body, result.Body);
+    }
+
     private static FakeEngine CreateFailingEngine(string statement, Exception exception) => new()
     {
         Execute = (unit, _) => unit.Text.Trim() == statement ? Task.FromException(exception) : Task.CompletedTask

@@ -22,12 +22,12 @@ internal sealed class SqliteSession : IDatabaseSession
 
     private readonly SqliteConnection connection;
 
-    private readonly int commandTimeout;
+    private readonly SessionOptions options;
 
-    public SqliteSession(SqliteConnection connection, int commandTimeout)
+    public SqliteSession(SqliteConnection connection, SessionOptions options)
     {
         this.connection = connection;
-        this.commandTimeout = commandTimeout;
+        this.options = options;
     }
 
     public string Server => $"SQLite {connection.ServerVersion}";
@@ -38,38 +38,73 @@ internal sealed class SqliteSession : IDatabaseSession
     {
         var interrupter = new SqliteInterrupter(connection.Handle!, cancellationToken);
         await using var interrupterScope = interrupter.ConfigureAwait(false);
+        var plan = SqlitePlanReader.CanRead(unit, options.Plan) ? new SqlitePlanReader(unit) : null;
+        if ((plan is not null) && !await ExecuteAsync(unit, SqlitePlanReader.Prefix, plan.ReadAsync, writer, cancellationToken).ConfigureAwait(false))
+        {
+            return;
+        }
+
+        if (options.Plan != PlanMode.Estimated)
+        {
+            var start = Stopwatch.GetTimestamp();
+            if (!await ExecuteAsync(unit, string.Empty, reader => ReadResultsAsync(unit, reader, plan, writer), writer, cancellationToken).ConfigureAwait(false))
+            {
+                return;
+            }
+
+            plan?.SetElapsed(Stopwatch.GetElapsedTime(start));
+        }
+
+        if (plan?.Create(options.Plan) is { } value)
+        {
+            writer.Write(value);
+        }
+    }
+
+    private async Task<bool> ExecuteAsync(ExecutionUnit unit, string prefix, Func<SqliteDataReader, Task> read, ExecutionWriter writer, CancellationToken cancellationToken)
+    {
         try
         {
             var command = connection.CreateCommand();
             await using var commandScope = command.ConfigureAwait(false);
             command.CommandTimeout = LockInterval;
 #pragma warning disable CA2100
-            command.CommandText = unit.Text;
+            command.CommandText = prefix + unit.Text;
 #pragma warning restore CA2100
             var reader = ExecuteReader(command, writer, cancellationToken);
             await using var readerScope = reader.ConfigureAwait(false);
-            do
-            {
-                if (reader.FieldCount > 0)
-                {
-                    writer.WriteResult(reader, ReadColumns(reader), (ordinal, maxLength) => ReadValue(reader, ordinal, maxLength), static () => true, CancellationToken.None);
-                }
-            }
-            while (await reader.NextResultAsync(CancellationToken.None).ConfigureAwait(false));
-
-            if (unit.Keyword is "INSERT" or "UPDATE" or "DELETE" or "REPLACE")
-            {
-                writer.Write(new AffectedEvent(reader.RecordsAffected, unit.Keyword));
-            }
+            await read(reader).ConfigureAwait(false);
+            return true;
         }
         catch (SqliteException ex) when (ex.SqliteErrorCode != raw.SQLITE_INTERRUPT)
         {
-            writer.Write(CreateError(unit, ex));
+            writer.Write(CreateError(unit, prefix, ex));
         }
         catch (InvalidOperationException) when (FindVariable(unit) is { } variable)
         {
             writer.Write(unit.CreateError(null, $"The parameter '{unit.Text[variable.Start..variable.End]}' has no value.", variable.Start));
         }
+
+        return false;
+    }
+
+    private async Task ReadResultsAsync(ExecutionUnit unit, SqliteDataReader reader, SqlitePlanReader? plan, ExecutionWriter writer)
+    {
+        do
+        {
+            if (reader.FieldCount > 0)
+            {
+                writer.WriteResult(reader, ReadColumns(reader), (ordinal, maxLength) => ReadValue(reader, ordinal, maxLength), () => plan is null, CancellationToken.None);
+            }
+        }
+        while (await reader.NextResultAsync(CancellationToken.None).ConfigureAwait(false));
+
+        if (SqliteChangeFinder.IsRowChange(unit))
+        {
+            writer.Write(new AffectedEvent(reader.RecordsAffected, unit.Keyword));
+        }
+
+        plan?.ReadCounters(connection.Handle!);
     }
 
     public async Task<bool> RollbackAsync()
@@ -109,7 +144,7 @@ internal sealed class SqliteSession : IDatabaseSession
     }
 
     private bool CanWait(SqliteException exception, TimeSpan elapsed) =>
-        (exception.SqliteErrorCode == raw.SQLITE_BUSY) && (exception.SqliteExtendedErrorCode != raw.SQLITE_BUSY_SNAPSHOT) && ((commandTimeout == 0) || (elapsed.TotalSeconds < commandTimeout));
+        (exception.SqliteErrorCode == raw.SQLITE_BUSY) && (exception.SqliteExtendedErrorCode != raw.SQLITE_BUSY_SNAPSHOT) && ((options.CommandTimeout == 0) || (elapsed.TotalSeconds < options.CommandTimeout));
 
     private ResultColumn[] ReadColumns(SqliteDataReader reader)
     {
@@ -189,13 +224,13 @@ internal sealed class SqliteSession : IDatabaseSession
         return new CellValue(part, length);
     }
 
-    private ErrorEvent CreateError(ExecutionUnit unit, SqliteException exception)
+    private ErrorEvent CreateError(ExecutionUnit unit, string prefix, SqliteException exception)
     {
         var handle = connection.Handle!;
         var code = exception.SqliteErrorCode.ToString(CultureInfo.InvariantCulture);
         var text = raw.sqlite3_errmsg(handle).utf8_to_string();
         var offset = NativeMethods.GetErrorOffset(handle.DangerousGetHandle());
-        return offset < 0 ? unit.CreateError(code, text) : unit.CreateError(code, text, Encoding.UTF8.GetCharCount(Encoding.UTF8.GetBytes(unit.Text), 0, offset));
+        return offset < 0 ? unit.CreateError(code, text) : unit.CreateError(code, text, Encoding.UTF8.GetCharCount(Encoding.UTF8.GetBytes(unit.Text), 0, offset - prefix.Length));
     }
 
     private static SqlToken? FindVariable(ExecutionUnit unit)

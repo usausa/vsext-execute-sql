@@ -1,6 +1,7 @@
 namespace BeaverKnife.ExecuteSql.Tools.Execution;
 
 using BeaverKnife.ExecuteSql.Core.Configuration;
+using BeaverKnife.ExecuteSql.Core.Plans;
 using BeaverKnife.ExecuteSql.Core.Protocol;
 using BeaverKnife.ExecuteSql.Core.Syntax;
 
@@ -11,6 +12,8 @@ internal sealed class FakeEngine : IDatabaseEngine
     public SqlSyntax Syntax => SqlSyntax.Sqlite;
 
     public (string Singular, string Plural) UnitName => ("statement", "statements");
+
+    public bool SupportsPlans { get; init; }
 
     public int UnitCount { get; init; } = 1;
 
@@ -34,15 +37,15 @@ internal sealed class FakeEngine : IDatabaseEngine
 
     public DatabaseTarget GetTarget(string connectionString) => new(connectionString, "main");
 
-    public async Task<IDatabaseSession> OpenAsync(string connectionString, IReadOnlyList<ExecutionUnit> units, bool isReadOnly, int commandTimeout, CancellationToken cancellationToken)
+    public async Task<IDatabaseSession> OpenAsync(string connectionString, IReadOnlyList<ExecutionUnit> units, SessionOptions options, CancellationToken cancellationToken)
     {
-        Calls.Add($"open {connectionString} {commandTimeout}{(isReadOnly ? " read-only" : string.Empty)}");
+        Calls.Add($"open {connectionString} {options.CommandTimeout}{(options.IsReadOnly ? " read-only" : string.Empty)}{(options.Plan == PlanMode.None ? string.Empty : $" {options.Plan}")}");
         await Opening(cancellationToken).ConfigureAwait(true);
         cancellationToken.ThrowIfCancellationRequested();
-        return new FakeSession(this, isReadOnly);
+        return new FakeSession(this, options);
     }
 
-    private sealed class FakeSession(FakeEngine engine, bool isReadOnly) : IDatabaseSession
+    private sealed class FakeSession(FakeEngine engine, SessionOptions options) : IDatabaseSession
     {
         public string Server => "Fake 1.0";
 
@@ -59,7 +62,12 @@ internal sealed class FakeEngine : IDatabaseEngine
                 writer.Write(new MessageEvent(MessageSeverity.Info, "c"));
             }
 
-            if (isReadOnly && (unit.Keyword == "HIDDEN"))
+            if (unit.Keyword == "PLAN")
+            {
+                writer.Write(new PlanEvent(options.Plan, "fake", string.Empty, new PlanStatement(unit.Text, unit.Keyword, new PlanOperator(0, PlanKind.Other, "a"))));
+            }
+
+            if (options.IsReadOnly && (unit.Keyword == "HIDDEN"))
             {
                 return Task.FromException(new ChangeRefusedException(unit, new InvalidOperationException("refused")));
             }

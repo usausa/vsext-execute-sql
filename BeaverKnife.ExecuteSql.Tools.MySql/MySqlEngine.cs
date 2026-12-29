@@ -16,6 +16,8 @@ internal sealed class MySqlEngine : IDatabaseEngine
 
     public (string Singular, string Plural) UnitName => ("statement", "statements");
 
+    public bool SupportsPlans => false;
+
     public IReadOnlyList<ExecutionUnit> Split(string sql) => MySqlStatementReader.Read(sql);
 
     public IReadOnlyList<StatementChange> FindChanges(ExecutionUnit unit) => MySqlChangeFinder.Find(unit);
@@ -26,7 +28,7 @@ internal sealed class MySqlEngine : IDatabaseEngine
         return new DatabaseTarget(GetAddress(builder), String.IsNullOrEmpty(builder.Database) ? null : builder.Database);
     }
 
-    public async Task<IDatabaseSession> OpenAsync(string connectionString, IReadOnlyList<ExecutionUnit> units, bool isReadOnly, int commandTimeout, CancellationToken cancellationToken)
+    public async Task<IDatabaseSession> OpenAsync(string connectionString, IReadOnlyList<ExecutionUnit> units, SessionOptions options, CancellationToken cancellationToken)
     {
         var builder = ReadConnectionString(connectionString);
         builder.Pooling = false;
@@ -40,7 +42,7 @@ internal sealed class MySqlEngine : IDatabaseEngine
         try
         {
             await connection.OpenAsync(cancellationToken).ConfigureAwait(false);
-            if (isReadOnly)
+            if (options.IsReadOnly)
             {
                 await connection.SetReadOnlyAsync(true).ConfigureAwait(false);
             }
@@ -53,7 +55,7 @@ internal sealed class MySqlEngine : IDatabaseEngine
             throw ex.SqlState is null ? new ConnectionException(null, text, ex) : new ConnectionException(StatementError.GetCode(ex), $"{text} {ex.Message}", null);
         }
 
-        return new MySqlSession(connection, units, isReadOnly, commandTimeout);
+        return new MySqlSession(connection, units, options.IsReadOnly, options.CommandTimeout);
     }
 
     private static MySqlConnectionStringBuilder ReadConnectionString(string connectionString)

@@ -5,7 +5,9 @@ using System.Text.Json;
 
 internal static class ProtocolJson
 {
-    public static readonly JsonWriterOptions WriterOptions = new() { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
+    public const int MaxDepth = 1000;
+
+    public static readonly JsonWriterOptions WriterOptions = new() { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping, MaxDepth = MaxDepth };
 
     public static T Read<T>(string line, JsonDocumentOptions options, Func<JsonElement, T> read)
     {
@@ -45,13 +47,22 @@ internal static class ProtocolJson
         element.Find(key, JsonValueKind.Number) is not { } value ? null : value.TryGetInt64(out var number) ? number : throw CreateInvalidValue(key);
 
     public static double ReadDouble(this JsonElement element, string key) =>
-        element.Find(key, JsonValueKind.Number)?.GetDouble() ?? throw CreateMissingKey(key);
+        element.FindDouble(key) ?? throw CreateMissingKey(key);
+
+    public static double? FindDouble(this JsonElement element, string key) =>
+        element.Find(key, JsonValueKind.Number)?.GetDouble();
 
     public static bool ReadBoolean(this JsonElement element, string key) =>
         element.FindBoolean(key) ?? throw CreateMissingKey(key);
 
     public static bool? FindBoolean(this JsonElement element, string key) =>
         element.Find(key, JsonValueKind.True, JsonValueKind.False)?.GetBoolean();
+
+    public static JsonElement ReadObject(this JsonElement element, string key) =>
+        element.FindObject(key) ?? throw CreateMissingKey(key);
+
+    public static JsonElement? FindObject(this JsonElement element, string key) =>
+        element.Find(key, JsonValueKind.Object);
 
     public static T ReadName<T>(this JsonElement element, string key, NameTable<T> names)
         where T : struct, Enum =>
@@ -71,6 +82,30 @@ internal static class ProtocolJson
         }
 
         return kinds.Contains(value.ValueKind) ? value : throw CreateInvalidValue(key);
+    }
+
+    public static void WriteOptionalString(this Utf8JsonWriter json, string key, string? value)
+    {
+        if (value is not null)
+        {
+            json.WriteString(key, value);
+        }
+    }
+
+    public static void WriteOptionalNumber(this Utf8JsonWriter json, string key, long? value)
+    {
+        if (value is { } number)
+        {
+            json.WriteNumber(key, number);
+        }
+    }
+
+    public static void WriteOptionalNumber(this Utf8JsonWriter json, string key, double? value)
+    {
+        if (value is { } number)
+        {
+            json.WriteNumber(key, number);
+        }
     }
 
     private static JsonException CreateMissingKey(string key) => new($"Missing key '{key}'.");

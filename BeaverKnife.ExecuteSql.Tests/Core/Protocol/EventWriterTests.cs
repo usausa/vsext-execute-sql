@@ -3,6 +3,8 @@ namespace BeaverKnife.ExecuteSql.Core.Protocol;
 using System.Buffers;
 using System.Text;
 
+using BeaverKnife.ExecuteSql.Core.Plans;
+
 public sealed class EventWriterTests
 {
     [Fact]
@@ -21,6 +23,16 @@ public sealed class EventWriterTests
 
             """.ReplaceLineEndings("\n"),
             Write(new AffectedEvent(1, "INSERT"), new EndEvent(ExecutionStatus.Ok, 2)));
+    }
+
+    [Fact]
+    public void DeepPlanIsKept()
+    {
+        var root = Enumerable.Range(1, 496).Aggregate(new PlanOperator(0, PlanKind.Constant, "a"), static (child, id) => new PlanOperator(id, PlanKind.Union, "b") { Children = [child] });
+
+        var plan = Assert.IsType<PlanEvent>(EventReader.Read(Write(new PlanEvent(PlanMode.Estimated, "a", string.Empty, new PlanStatement(string.Empty, string.Empty, root)))));
+
+        Assert.Equal(root.Enumerate().Select(static x => x.Id), plan.Statement.Root.Enumerate().Select(static x => x.Id));
     }
 
     [Fact]

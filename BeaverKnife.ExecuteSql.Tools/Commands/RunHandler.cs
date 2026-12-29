@@ -86,7 +86,7 @@ internal sealed class RunHandler
         MaxRows = options.MaxRows,
         MaxCellLength = 0,
         CommandTimeout = target.CommandTimeout,
-        Plan = PlanMode.None,
+        Plan = options.Plan,
         Confirm = options.IsConfirmed ? ConfirmMode.Never : target.Confirm,
         ContinueOnError = options.ContinueOnError
     };

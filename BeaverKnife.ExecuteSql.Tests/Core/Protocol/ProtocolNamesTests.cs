@@ -6,6 +6,7 @@ public sealed class ProtocolNamesTests
     public void EveryValueHasName()
     {
         AssertNames(ProtocolNames.PlanModes);
+        AssertNames(ProtocolNames.PlanKinds);
         AssertNames(ProtocolNames.ConfirmModes);
         AssertNames(ProtocolNames.ConfirmReasons);
         AssertNames(ProtocolNames.ColumnKinds);

@@ -1,11 +1,32 @@
 namespace BeaverKnife.ExecuteSql.Core.Protocol;
 
+using BeaverKnife.ExecuteSql.Core.Plans;
+
 internal static class ProtocolNames
 {
     public static NameTable<PlanMode> PlanModes { get; } = new(
         ("none", PlanMode.None),
         ("estimated", PlanMode.Estimated),
         ("actual", PlanMode.Actual));
+
+    public static NameTable<PlanKind> PlanKinds { get; } = new(
+        ("other", PlanKind.Other),
+        ("tableScan", PlanKind.TableScan),
+        ("indexScan", PlanKind.IndexScan),
+        ("indexSeek", PlanKind.IndexSeek),
+        ("lookup", PlanKind.Lookup),
+        ("join", PlanKind.Join),
+        ("aggregate", PlanKind.Aggregate),
+        ("sort", PlanKind.Sort),
+        ("limit", PlanKind.Limit),
+        ("filter", PlanKind.Filter),
+        ("compute", PlanKind.Compute),
+        ("union", PlanKind.Union),
+        ("materialize", PlanKind.Materialize),
+        ("exchange", PlanKind.Exchange),
+        ("modify", PlanKind.Modify),
+        ("function", PlanKind.Function),
+        ("constant", PlanKind.Constant));
 
     public static NameTable<ConfirmMode> ConfirmModes { get; } = new(
         ("withoutWhere", ConfirmMode.WithoutWhere),

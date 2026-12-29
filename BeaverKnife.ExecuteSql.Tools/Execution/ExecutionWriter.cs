@@ -46,6 +46,8 @@ public sealed class ExecutionWriter : IAsyncDisposable
 
     public bool HasErrors { get; private set; }
 
+    internal bool HasPlans { get; private set; }
+
     internal bool CanRestart => output.CanRestart;
 
     public ValueTask DisposeAsync() => timer.DisposeAsync();
@@ -56,6 +58,7 @@ public sealed class ExecutionWriter : IAsyncDisposable
         {
             resultCount = 0;
             HasErrors = false;
+            HasPlans = false;
         }
     }
 
@@ -65,6 +68,7 @@ public sealed class ExecutionWriter : IAsyncDisposable
         {
             FlushRows();
             HasErrors |= value is ErrorEvent;
+            HasPlans |= value is PlanEvent;
             isResultBroken |= value is ErrorEvent;
             output.Write(value);
         }

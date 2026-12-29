@@ -10,6 +10,8 @@ internal sealed class JsonOutput : IExecutionOutput
 
     private readonly List<MessageEvent> messages = [];
 
+    private readonly List<PlanEvent> plans = [];
+
     private readonly List<ErrorEvent> errors = [];
 
     private readonly Stream stream;
@@ -40,6 +42,7 @@ internal sealed class JsonOutput : IExecutionOutput
             case StartEvent when isStarted:
                 affected.Clear();
                 messages.Clear();
+                plans.Clear();
                 errors.Clear();
                 break;
             case StartEvent start:
@@ -65,6 +68,9 @@ internal sealed class JsonOutput : IExecutionOutput
                 break;
             case MessageEvent x:
                 messages.Add(x);
+                break;
+            case PlanEvent x:
+                plans.Add(x);
                 break;
             case ErrorEvent x:
                 errors.Add(x);
@@ -96,6 +102,7 @@ internal sealed class JsonOutput : IExecutionOutput
         json.WriteEndArray();
         WriteList("affected", affected, EventWriter.WriteContent);
         WriteList("messages", messages, EventWriter.WriteContent);
+        WriteList("plans", plans, EventWriter.WriteContent);
         WriteList("errors", errors, EventWriter.WriteContent);
         EventWriter.WriteContent(json, end);
         json.WriteEndObject();

@@ -1,5 +1,7 @@
 namespace BeaverKnife.ExecuteSql.Core.Protocol;
 
+using BeaverKnife.ExecuteSql.Core.Plans;
+
 internal static class EventExamples
 {
     public static IReadOnlyList<(ExecutionEvent Event, string Line)> All { get; } =
@@ -41,6 +43,14 @@ internal static class EventExamples
             new MessageEvent(MessageSeverity.Warning, "Value truncated"),
             """{"event":"message","severity":"warning","text":"Value truncated"}"""),
         (
+            new PlanEvent(PlanMode.Estimated, "sqlite-text", "QUERY PLAN\n", new PlanStatement("SELECT 1", "SELECT", new PlanOperator(0, PlanKind.Compute, "SELECT"))),
+            """{"event":"plan","mode":"estimated","format":"sqlite-text","raw":"QUERY PLAN\n","statement":{"text":"SELECT 1","type":"SELECT","root":{"id":0,"kind":"compute","name":"SELECT"}}}"""),
+        (
+            new PlanEvent(PlanMode.Actual, "postgres-json", "[]", CreateStatement()),
+            """{"event":"plan","mode":"actual","format":"postgres-json","raw":"[]","statement":{"text":"SELECT","type":"SELECT","cost":1.5,"elapsedMs":2.5,"cpuMs":3,"planningMs":0.25,"properties":{"a b":"1","c":""},"warnings":["w1"],"suggestions":["s1","s2"]""" +
+            ""","root":{"id":1,"kind":"join","name":"Hash Join","detail":"Inner","role":"CTE s","object":{"schema":"public","table":"t","index":"ix","alias":"x"},"condition":"a = b","estimatedRows":10,"actualRows":5000000000,"loops":2,"cost":1.5,"selfCost":0.5,"elapsedMs":2.5,"selfMs":1.25,"cpuMs":3,"logicalReads":7,"physicalReads":0,"workers":4,"warnings":["w2"],"properties":{"p":"q"}""" +
+            ""","children":[{"id":2,"kind":"tableScan","name":"Seq Scan","object":{"table":"t"}},{"id":3,"kind":"other","name":"New"}]}}}"""),
+        (
             new ErrorEvent("42601", "syntax error") { Line = 3, Column = 8 },
             """{"event":"error","code":"42601","text":"syntax error","line":3,"column":8}"""),
         (
@@ -59,4 +69,37 @@ internal static class EventExamples
             new EndEvent(ExecutionStatus.Canceled, 1),
             """{"event":"end","status":"canceled","elapsedMs":1}""")
     ];
+
+    private static PlanStatement CreateStatement() => new("SELECT", "SELECT", CreateRoot())
+    {
+        Cost = 1.5,
+        ElapsedMs = 2.5,
+        CpuMs = 3,
+        PlanningMs = 0.25,
+        Properties = [new PlanProperty("a b", "1"), new PlanProperty("c", string.Empty)],
+        Warnings = ["w1"],
+        Suggestions = ["s1", "s2"]
+    };
+
+    private static PlanOperator CreateRoot() => new(1, PlanKind.Join, "Hash Join")
+    {
+        Detail = "Inner",
+        Role = "CTE s",
+        Target = new PlanObject { Schema = "public", Table = "t", Index = "ix", Alias = "x" },
+        Condition = "a = b",
+        EstimatedRows = 10,
+        ActualRows = 5000000000,
+        Loops = 2,
+        Cost = 1.5,
+        SelfCost = 0.5,
+        ElapsedMs = 2.5,
+        SelfMs = 1.25,
+        CpuMs = 3,
+        LogicalReads = 7,
+        PhysicalReads = 0,
+        Workers = 4,
+        Warnings = ["w2"],
+        Properties = [new PlanProperty("p", "q")],
+        Children = [new PlanOperator(2, PlanKind.TableScan, "Seq Scan") { Target = new PlanObject { Table = "t" } }, new PlanOperator(3, PlanKind.Other, "New")]
+    };
 }

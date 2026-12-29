@@ -37,6 +37,8 @@ internal static class SqliteChangeFinder
         return new StatementChange(unit.Keyword, (unit.Keyword is "UPDATE" or "DELETE") && !HasWhere(unit.Text));
     }
 
+    public static bool IsRowChange(ExecutionUnit unit) => unit.Keyword is "INSERT" or "UPDATE" or "DELETE" or "REPLACE";
+
     private static string FindPragma(string text)
     {
         var tokens = SqlScanner.Scan(text, SqlSyntax.Sqlite).Take(4).ToList();

@@ -4,7 +4,7 @@ using System.Text.Json;
 
 public static class EventReader
 {
-    public static ExecutionEvent? Read(string line) => ProtocolJson.Read(line, default, ReadEvent);
+    public static ExecutionEvent? Read(string line) => ProtocolJson.Read(line, new JsonDocumentOptions { MaxDepth = ProtocolJson.MaxDepth }, ReadEvent);
 
     private static ExecutionEvent? ReadEvent(JsonElement root)
     {
@@ -22,6 +22,7 @@ public static class EventReader
             "resultSetEnd" => new ResultSetEndEvent(root.ReadInt32("index"), root.ReadInt64("rows"), root.FindInt64("total")),
             "affected" => new AffectedEvent(root.ReadInt64("rows"), root.FindString("statement")),
             "message" => new MessageEvent(ProtocolNames.MessageSeverities.Find(root.ReadString("severity")) ?? MessageSeverity.Info, root.ReadString("text")),
+            "plan" => new PlanEvent(root.ReadName("mode", ProtocolNames.PlanModes), root.ReadString("format"), root.ReadString("raw"), PlanReader.ReadStatement(root.ReadObject("statement"))),
             "error" => new ErrorEvent(root.FindString("code"), root.ReadString("text"))
             {
                 Line = root.FindInt32("line"),

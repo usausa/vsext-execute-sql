@@ -24,8 +24,21 @@ public sealed class CliApplicationTests
 
         Assert.Equal((0, string.Empty), (result.ExitCode, result.Error));
         Assert.All(
-            ["<file>", "--connection <name>", "--connection-string <value>", "--format <csv|json|ndjson|table|tsv>", "[default: table]", "--max-rows <count>", "[default: 0]", "--continue-on-error", "--yes"],
+            ["<file>", "--connection <name>", "--connection-string <value>", "--format <csv|json|ndjson|table|tsv>", "[default: table]", "--max-rows <count>", "[default: 0]", "--plan <actual|estimated>", "--continue-on-error", "--yes"],
             x => Assert.Contains(x, result.Output, StringComparison.Ordinal));
+    }
+
+    [Theory]
+    [InlineData("none")]
+    [InlineData("Actual")]
+    [InlineData("1")]
+    public async Task UnknownPlanIsRejected(string plan)
+    {
+        var result = await new CliClient().RunAsync(engine, "run", "a.sql", "--plan", plan);
+
+        Assert.Equal(2, result.ExitCode);
+        Assert.StartsWith($"error: Argument '{plan}' not recognized.", result.Error, StringComparison.Ordinal);
+        Assert.Empty(engine.Calls);
     }
 
     [Fact]
@@ -50,6 +63,9 @@ public sealed class CliApplicationTests
     [InlineData("Invalid value for '--max-rows'. Use an integer from 0 to 2147483647.", "run", "a.sql", "--max-rows", "-1")]
     [InlineData("Invalid value for '--max-rows'. Use an integer from 0 to 2147483647.", "run", "a.sql", "--max-rows", "1,000")]
     [InlineData("Invalid value for '--max-rows'. Use an integer from 0 to 2147483647.", "run", "a.sql", "--max-rows", "2147483648")]
+    [InlineData("Required argument missing for option: '--plan'.", "run", "a.sql", "--plan")]
+    [InlineData("'--plan' cannot be used with '--format csv'.", "run", "a.sql", "--plan", "actual", "--format", "csv")]
+    [InlineData("'--plan' cannot be used with '--format tsv'.", "run", "a.sql", "--format", "tsv", "--plan", "estimated")]
     [InlineData("Unrecognized command or argument 'a'.", "request", "a")]
     public async Task InvalidArgumentsAreReported(string message, params string[] args)
     {
@@ -69,7 +85,7 @@ public sealed class CliApplicationTests
     }
 
     [Theory]
-    [InlineData("json", """{"results":[],"affected":[],"messages":[],"errors":[{"text":"Unrecognized command or argument 'b'."}],"status":"error","elapsedMs":0}""")]
+    [InlineData("json", """{"results":[],"affected":[],"messages":[],"plans":[],"errors":[{"text":"Unrecognized command or argument 'b'."}],"status":"error","elapsedMs":0}""")]
     [InlineData("ndjson", """{"event":"error","text":"Unrecognized command or argument 'b'."}""", """{"event":"end","status":"error","elapsedMs":0}""")]
     public async Task InvalidArgumentsAreReportedInJson(string format, params string[] lines)
     {

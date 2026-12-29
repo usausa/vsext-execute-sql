@@ -51,7 +51,7 @@ internal sealed class ExecutionRunner
 
     private async Task<ExecutionOutcome> ExecuteAsync(ExecuteRequest request, ExecutionWriter writer, Stopwatch watch, CancellationToken cancellationToken)
     {
-        if (request.Plan != PlanMode.None)
+        if ((request.Plan != PlanMode.None) && !engine.SupportsPlans)
         {
             throw new NotSupportedException($"Execution plans are not supported. {NothingExecuted}");
         }
@@ -69,14 +69,14 @@ internal sealed class ExecutionRunner
             return ExecutionOutcome.Succeeded;
         }
 
-        var confirmation = CreateConfirm(request, units);
+        var confirmation = request.Plan == PlanMode.Estimated ? null : CreateConfirm(request, units);
         if ((confirmation is not null) && !await confirm(confirmation, cancellationToken).ConfigureAwait(false))
         {
             return ExecutionOutcome.Canceled;
         }
 
         changeDirectory(request.BaseDirectory);
-        var isReadOnly = (request.Confirm == ConfirmMode.Changes) && (confirmation is null);
+        var isReadOnly = (request.Confirm == ConfirmMode.Changes) && (request.Plan != PlanMode.Estimated) && (confirmation is null);
         if (await ExecuteSessionAsync(request, units, isReadOnly, writer, watch, cancellationToken).ConfigureAwait(false) is { } refused)
         {
             if (!writer.CanRestart)
@@ -94,7 +94,17 @@ internal sealed class ExecutionRunner
             await ExecuteSessionAsync(request, units, false, writer, watch, cancellationToken).ConfigureAwait(false);
         }
 
-        return writer.HasErrors ? ExecutionOutcome.SqlFailed : ExecutionOutcome.Succeeded;
+        if (writer.HasErrors)
+        {
+            return ExecutionOutcome.SqlFailed;
+        }
+
+        if ((request.Plan != PlanMode.None) && !writer.HasPlans)
+        {
+            writer.Write(new MessageEvent(MessageSeverity.Info, "There is no execution plan for the SQL."));
+        }
+
+        return ExecutionOutcome.Succeeded;
     }
 
     private ErrorEvent? FindUnsupported(string sql, IReadOnlyList<ExecutionUnit> units)
@@ -135,7 +145,7 @@ internal sealed class ExecutionRunner
 
     private async Task<ExecutionUnit?> ExecuteSessionAsync(ExecuteRequest request, IReadOnlyList<ExecutionUnit> units, bool isReadOnly, ExecutionWriter writer, Stopwatch watch, CancellationToken cancellationToken)
     {
-        var session = await engine.OpenAsync(request.ConnectionString, units, isReadOnly, request.CommandTimeout, cancellationToken).ConfigureAwait(false);
+        var session = await engine.OpenAsync(request.ConnectionString, units, new SessionOptions(request.Plan, isReadOnly, request.CommandTimeout), cancellationToken).ConfigureAwait(false);
         await using var sessionScope = session.ConfigureAwait(false);
         writer.Write(new StartEvent(request.Id, ProtocolVersion.Current, toolVersion, session.Server));
         watch.Restart();

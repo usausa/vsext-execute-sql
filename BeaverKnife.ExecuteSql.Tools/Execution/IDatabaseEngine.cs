@@ -11,11 +11,13 @@ public interface IDatabaseEngine
 
     (string Singular, string Plural) UnitName { get; }
 
+    bool SupportsPlans { get; }
+
     IReadOnlyList<ExecutionUnit> Split(string sql);
 
     IReadOnlyList<StatementChange> FindChanges(ExecutionUnit unit);
 
     DatabaseTarget GetTarget(string connectionString);
 
-    Task<IDatabaseSession> OpenAsync(string connectionString, IReadOnlyList<ExecutionUnit> units, bool isReadOnly, int commandTimeout, CancellationToken cancellationToken);
+    Task<IDatabaseSession> OpenAsync(string connectionString, IReadOnlyList<ExecutionUnit> units, SessionOptions options, CancellationToken cancellationToken);
 }

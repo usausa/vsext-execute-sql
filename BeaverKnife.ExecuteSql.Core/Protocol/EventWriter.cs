@@ -56,7 +56,7 @@ public static class EventWriter
     public static void WriteContent(Utf8JsonWriter json, AffectedEvent affected)
     {
         json.WriteNumber("rows", affected.Rows);
-        WriteOptionalString(json, "statement", affected.Statement);
+        json.WriteOptionalString("statement", affected.Statement);
     }
 
     public static void WriteContent(Utf8JsonWriter json, MessageEvent message)
@@ -65,13 +65,23 @@ public static class EventWriter
         json.WriteString("text", message.Text);
     }
 
+    public static void WriteContent(Utf8JsonWriter json, PlanEvent plan)
+    {
+        json.WriteString("mode", ProtocolNames.PlanModes.GetName(plan.Mode));
+        json.WriteString("format", plan.Format);
+        json.WriteString("raw", plan.Raw);
+        json.WriteStartObject("statement");
+        PlanWriter.WriteContent(json, plan.Statement);
+        json.WriteEndObject();
+    }
+
     public static void WriteContent(Utf8JsonWriter json, ErrorEvent error)
     {
-        WriteOptionalString(json, "code", error.Code);
+        json.WriteOptionalString("code", error.Code);
         json.WriteString("text", error.Text);
-        WriteOptionalNumber(json, "line", error.Line);
-        WriteOptionalNumber(json, "column", error.Column);
-        WriteOptionalNumber(json, "protocol", error.Protocol);
+        json.WriteOptionalNumber("line", error.Line);
+        json.WriteOptionalNumber("column", error.Column);
+        json.WriteOptionalNumber("protocol", error.Protocol);
     }
 
     public static void WriteContent(Utf8JsonWriter json, EndEvent end)
@@ -106,7 +116,7 @@ public static class EventWriter
                 json.WriteString("event", "resultSetEnd");
                 json.WriteNumber("index", resultSetEnd.Index);
                 json.WriteNumber("rows", resultSetEnd.Rows);
-                WriteOptionalNumber(json, "total", resultSetEnd.Total);
+                json.WriteOptionalNumber("total", resultSetEnd.Total);
                 break;
             case AffectedEvent affected:
                 json.WriteString("event", "affected");
@@ -115,6 +125,10 @@ public static class EventWriter
             case MessageEvent message:
                 json.WriteString("event", "message");
                 WriteContent(json, message);
+                break;
+            case PlanEvent plan:
+                json.WriteString("event", "plan");
+                WriteContent(json, plan);
                 break;
             case ErrorEvent error:
                 json.WriteString("event", "error");
@@ -142,7 +156,7 @@ public static class EventWriter
 
         json.WriteEndArray();
         json.WriteString("dataSource", confirm.DataSource);
-        WriteOptionalString(json, "database", confirm.Database);
+        json.WriteOptionalString("database", confirm.Database);
     }
 
     private static void WriteRows(Utf8JsonWriter json, RowsEvent rows)
@@ -168,21 +182,5 @@ public static class EventWriter
         }
 
         json.WriteEndArray();
-    }
-
-    private static void WriteOptionalString(Utf8JsonWriter json, string key, string? value)
-    {
-        if (value is not null)
-        {
-            json.WriteString(key, value);
-        }
-    }
-
-    private static void WriteOptionalNumber(Utf8JsonWriter json, string key, long? value)
-    {
-        if (value is { } number)
-        {
-            json.WriteNumber(key, number);
-        }
     }
 }

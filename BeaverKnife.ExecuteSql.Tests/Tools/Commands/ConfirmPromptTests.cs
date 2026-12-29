@@ -91,7 +91,7 @@ public sealed class ConfirmPromptTests : IDisposable
 
     [Theory]
     [InlineData("table", "")]
-    [InlineData("json", "{\"results\":[],\"affected\":[],\"messages\":[],\"errors\":[{\"text\":\"")]
+    [InlineData("json", "{\"results\":[],\"affected\":[],\"messages\":[],\"plans\":[],\"errors\":[{\"text\":\"")]
     public async Task ConfirmationNeedsTerminal(string format, string output)
     {
         const string message = "SOME on 'prod' must be confirmed, but there is no terminal. Use '--yes' to execute without confirmation. Nothing was changed.";
@@ -107,7 +107,7 @@ public sealed class ConfirmPromptTests : IDisposable
 
     [Theory]
     [InlineData("table", "")]
-    [InlineData("json", """{"server":"Fake 1.0","results":[],"affected":[],"messages":[{"severity":"info","text":"c"}],"errors":[],"status":"ok",""")]
+    [InlineData("json", """{"server":"Fake 1.0","results":[],"affected":[],"messages":[{"severity":"info","text":"c"}],"plans":[],"errors":[],"status":"ok",""")]
     public async Task RefusedChangeIsConfirmed(string format, string output)
     {
         WriteFiles(""", "confirm": "changes" """, "info; hidden;");
