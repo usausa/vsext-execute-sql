@@ -17,11 +17,12 @@ public sealed class ExtensionEntrypoint : Extension
             version: ExtensionAssemblyVersion,
             publisherName: "machi_pon",
             displayName: "Execute SQL for Visual Studio",
-            description: "Execute SQL files in Visual Studio 2026.")
+            description: "Execute SQL files with Alt+Q, and show the results and the execution plans. For Visual Studio 2026.")
         {
             MoreInfo = "https://github.com/usausa/vsext-execute-sql",
             License = "LICENSE.txt",
-            Tags = ["sql"],
+            Icon = "Icon.png",
+            Tags = ["sql", "database", "query", "execution-plan", "sqlserver", "postgresql", "mysql", "sqlite"],
             InstallationTargetVersion = "[18.12,)",
             InstallationTargetArchitecture = VisualStudioArchitecture.Amd64 | VisualStudioArchitecture.Arm64,
             Preview = false

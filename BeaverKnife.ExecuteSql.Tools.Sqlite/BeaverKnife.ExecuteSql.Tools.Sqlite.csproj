@@ -15,9 +15,10 @@
   <PropertyGroup>
     <PackageId>BeaverKnife.ExecuteSql.Tool.Sqlite</PackageId>
     <Title>Execute SQL (SQLite)</Title>
-    <Description>Command-line tool to execute SQL files on SQLite.</Description>
-    <PackageTags>sql sqlite tools</PackageTags>
+    <Description>Command-line tool to execute SQL files and show execution plans on SQLite. Also used by Execute SQL for Visual Studio.</Description>
+    <PackageTags>sql sqlite database query execution-plan tools</PackageTags>
     <PackageReadmeFile>README.md</PackageReadmeFile>
+    <PackageIcon>Icon.png</PackageIcon>
   </PropertyGroup>
 
   <ItemGroup>
@@ -31,6 +32,7 @@
   <ItemGroup>
     <ProjectReference Include="../BeaverKnife.ExecuteSql.Tools/BeaverKnife.ExecuteSql.Tools.csproj" />
     <None Include="../README.md" Pack="true" PackagePath="/" />
+    <None Include="../Icon.png" Pack="true" PackagePath="/" />
   </ItemGroup>
 
   <PropertyGroup>

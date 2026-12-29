@@ -14,9 +14,10 @@
   <PropertyGroup>
     <PackageId>BeaverKnife.ExecuteSql.Tool.MySql</PackageId>
     <Title>Execute SQL (MySQL)</Title>
-    <Description>Command-line tool to execute SQL files on MySQL.</Description>
-    <PackageTags>sql mysql tools</PackageTags>
+    <Description>Command-line tool to execute SQL files and show execution plans on MySQL. Also used by Execute SQL for Visual Studio.</Description>
+    <PackageTags>sql mysql database query execution-plan tools</PackageTags>
     <PackageReadmeFile>README.md</PackageReadmeFile>
+    <PackageIcon>Icon.png</PackageIcon>
   </PropertyGroup>
 
   <ItemGroup>
@@ -30,6 +31,7 @@
   <ItemGroup>
     <ProjectReference Include="../BeaverKnife.ExecuteSql.Tools/BeaverKnife.ExecuteSql.Tools.csproj" />
     <None Include="../README.md" Pack="true" PackagePath="/" />
+    <None Include="../Icon.png" Pack="true" PackagePath="/" />
   </ItemGroup>
 
 </Project>
