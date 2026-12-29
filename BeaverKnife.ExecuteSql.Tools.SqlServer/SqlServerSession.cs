@@ -18,13 +18,18 @@ internal sealed class SqlServerSession : IDatabaseSession
 
     private readonly RowLimitRule rowLimitRule;
 
-    private readonly int commandTimeout;
+    private readonly PlanRetryRule planRetryRule;
 
-    public SqlServerSession(SqlConnection connection, RowLimitRule rowLimitRule, int commandTimeout)
+    private readonly SessionOptions options;
+
+    private bool isPlanEnabled;
+
+    public SqlServerSession(SqlConnection connection, RowLimitRule rowLimitRule, PlanRetryRule planRetryRule, SessionOptions options)
     {
         this.connection = connection;
         this.rowLimitRule = rowLimitRule;
-        this.commandTimeout = commandTimeout;
+        this.planRetryRule = planRetryRule;
+        this.options = options;
     }
 
     public string Server => $"SQL Server {connection.ServerVersion}";
@@ -33,13 +38,19 @@ internal sealed class SqlServerSession : IDatabaseSession
 
     public async Task ExecuteAsync(ExecutionUnit unit, ExecutionWriter writer, CancellationToken cancellationToken)
     {
+        if ((options.Plan != PlanMode.None) && !isPlanEnabled)
+        {
+            await SetPlanAsync(true, cancellationToken).ConfigureAwait(false);
+        }
+
+        string? database = null;
         var command = connection.CreateCommand();
         await using var commandScope = command.ConfigureAwait(false);
-        command.CommandTimeout = commandTimeout;
+        command.CommandTimeout = options.CommandTimeout;
 #pragma warning disable CA2100
         command.CommandText = unit.Text;
 #pragma warning restore CA2100
-        using var observer = new BatchObserver(connection, command, unit, writer);
+        using var observer = new BatchObserver(connection, command, unit, writer, planRetryRule);
         try
         {
             var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
@@ -51,13 +62,24 @@ internal sealed class SqlServerSession : IDatabaseSession
                 if (reader.FieldCount > 0)
                 {
                     observer.StartResult(reader);
+                    if ((options.Plan != PlanMode.None) && (reader.GetName(0) == SqlServerPlanReader.ColumnName))
+                    {
+                        database = WritePlans(reader, writer);
+                        continue;
+                    }
+
+                    if ((options.Plan == PlanMode.Actual) && !reader.HasRows && !await reader.ReadAsync(cancellationToken).ConfigureAwait(false) && observer.HasResultErrors)
+                    {
+                        continue;
+                    }
+
                     var schema = await reader.GetColumnSchemaAsync(cancellationToken).ConfigureAwait(false);
                     var columns = schema.Select(ColumnReader.Create).ToArray();
                     if (columns is [{ Column.Name: JsonColumn or XmlColumn }])
                     {
                         WriteDocument(reader, columns[0].Column, observer, writer, cancellationToken);
                     }
-                    else if (writer.WriteResult(reader, columns.Select(static x => x.Column).ToArray(), (ordinal, maxLength) => columns[ordinal].Read(reader, ordinal, maxLength), () => rowLimitRule.CanStop(unit), cancellationToken))
+                    else if (writer.WriteResult(reader, columns.Select(static x => x.Column).ToArray(), (ordinal, maxLength) => columns[ordinal].Read(reader, ordinal, maxLength), () => (options.Plan == PlanMode.None) && rowLimitRule.CanStop(unit), cancellationToken))
                     {
                         Cancel(command);
                         return;
@@ -70,6 +92,55 @@ internal sealed class SqlServerSession : IDatabaseSession
         {
             observer.Write(ex.Errors);
         }
+
+        if (observer.PlanRefusal is { } message)
+        {
+            throw new PlanRefusedException(unit, message);
+        }
+
+        if ((options.Plan == PlanMode.Estimated) && (database is not null))
+        {
+            await SetPlanAsync(false, cancellationToken).ConfigureAwait(false);
+            await connection.ChangeDatabaseAsync(database, cancellationToken).ConfigureAwait(false);
+        }
+    }
+
+    private async Task SetPlanAsync(bool isEnabled, CancellationToken cancellationToken)
+    {
+        var command = connection.CreateCommand();
+        await using var commandScope = command.ConfigureAwait(false);
+        if (options.Plan == PlanMode.Actual)
+        {
+            command.CommandText = "SET STATISTICS XML ON";
+        }
+        else if (isEnabled)
+        {
+            command.CommandText = "SET SHOWPLAN_XML ON";
+        }
+        else
+        {
+            command.CommandText = "SET SHOWPLAN_XML OFF";
+        }
+
+        await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+        isPlanEnabled = options.Plan == PlanMode.Actual;
+    }
+
+    private string? WritePlans(SqlDataReader reader, ExecutionWriter writer)
+    {
+        string? database = null;
+        while (reader.Read())
+        {
+            var plans = new SqlServerPlanReader(reader.GetString(0));
+            foreach (var plan in plans.Read(options.Plan))
+            {
+                writer.Write(plan);
+            }
+
+            database = plans.FindDatabase();
+        }
+
+        return database;
     }
 
     private static void Cancel(SqlCommand command)
@@ -106,7 +177,7 @@ internal sealed class SqlServerSession : IDatabaseSession
 
     public async Task<bool> RollbackAsync()
     {
-        if (connection.State != ConnectionState.Open)
+        if ((connection.State != ConnectionState.Open) || (options.Plan == PlanMode.Estimated))
         {
             return false;
         }

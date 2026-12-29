@@ -77,21 +77,22 @@ internal sealed class ExecutionRunner
 
         changeDirectory(request.BaseDirectory);
         var isReadOnly = (request.Confirm == ConfirmMode.Changes) && (request.Plan != PlanMode.Estimated) && (confirmation is null);
-        if (await ExecuteSessionAsync(request, units, isReadOnly, writer, watch, cancellationToken).ConfigureAwait(false) is { } refused)
+        var options = new SessionOptions(request.Plan, isReadOnly, request.CommandTimeout);
+        while (await ExecuteSessionAsync(request, units, options, writer, watch, cancellationToken).ConfigureAwait(false) is { } refusal)
         {
             if (!writer.CanRestart)
             {
-                writer.Write(refused.CreateError(null, "The statement makes changes and must be confirmed, but there are already results. Use '--yes' to execute without confirmation. Nothing was changed."));
+                writer.Write(refusal.Unit.CreateError(null, GetRestartError(refusal)));
                 return ExecutionOutcome.NotExecuted;
             }
 
-            if (!await confirm(CreateConfirm(request, ConfirmReason.Refused, [refused.Keyword]), cancellationToken).ConfigureAwait(false))
+            if (!await confirm(CreateConfirm(request, refusal), cancellationToken).ConfigureAwait(false))
             {
                 return ExecutionOutcome.Canceled;
             }
 
             writer.Restart();
-            await ExecuteSessionAsync(request, units, false, writer, watch, cancellationToken).ConfigureAwait(false);
+            options = refusal is PlanRefusedException ? options with { Plan = PlanMode.None } : options with { IsReadOnly = false };
         }
 
         if (writer.HasErrors)
@@ -99,7 +100,7 @@ internal sealed class ExecutionRunner
             return ExecutionOutcome.SqlFailed;
         }
 
-        if ((request.Plan != PlanMode.None) && !writer.HasPlans)
+        if ((options.Plan != PlanMode.None) && !writer.HasPlans)
         {
             writer.Write(new MessageEvent(MessageSeverity.Info, "There is no execution plan for the SQL."));
         }
@@ -137,25 +138,33 @@ internal sealed class ExecutionRunner
         return CreateConfirm(request, reason, changes.Select(static x => x.Keyword).Distinct().ToList());
     }
 
+    private ConfirmEvent CreateConfirm(ExecuteRequest request, ExecutionRefusedException refusal) => refusal is PlanRefusedException
+        ? CreateConfirm(request, ConfirmReason.PlanRefused, []) with { Text = refusal.Message }
+        : CreateConfirm(request, ConfirmReason.Refused, [refusal.Unit.Keyword]);
+
     private ConfirmEvent CreateConfirm(ExecuteRequest request, ConfirmReason reason, IReadOnlyList<string> statements)
     {
         var target = engine.GetTarget(request.ConnectionString);
         return new ConfirmEvent(request.Id, reason, statements, target.DataSource, target.Database);
     }
 
-    private async Task<ExecutionUnit?> ExecuteSessionAsync(ExecuteRequest request, IReadOnlyList<ExecutionUnit> units, bool isReadOnly, ExecutionWriter writer, Stopwatch watch, CancellationToken cancellationToken)
+    private static string GetRestartError(ExecutionRefusedException refusal) => refusal is PlanRefusedException
+        ? $"{refusal.Message} There are already results, so it cannot be executed again without the execution plan. Remove '--plan' to execute it. Nothing was changed."
+        : "The statement makes changes and must be confirmed, but there are already results. Use '--yes' to execute without confirmation. Nothing was changed.";
+
+    private async Task<ExecutionRefusedException?> ExecuteSessionAsync(ExecuteRequest request, IReadOnlyList<ExecutionUnit> units, SessionOptions options, ExecutionWriter writer, Stopwatch watch, CancellationToken cancellationToken)
     {
-        var session = await engine.OpenAsync(request.ConnectionString, units, new SessionOptions(request.Plan, isReadOnly, request.CommandTimeout), cancellationToken).ConfigureAwait(false);
+        var session = await engine.OpenAsync(request.ConnectionString, units, options, cancellationToken).ConfigureAwait(false);
         await using var sessionScope = session.ConfigureAwait(false);
         writer.Write(new StartEvent(request.Id, ProtocolVersion.Current, toolVersion, session.Server));
         watch.Restart();
         return await ExecuteUnitsAsync(session, units, request.ContinueOnError, writer, cancellationToken).ConfigureAwait(false);
     }
 
-    private async Task<ExecutionUnit?> ExecuteUnitsAsync(IDatabaseSession session, IReadOnlyList<ExecutionUnit> units, bool continueOnError, ExecutionWriter writer, CancellationToken cancellationToken)
+    private async Task<ExecutionRefusedException?> ExecuteUnitsAsync(IDatabaseSession session, IReadOnlyList<ExecutionUnit> units, bool continueOnError, ExecutionWriter writer, CancellationToken cancellationToken)
     {
         var rest = units.Sum(static x => (long)x.Count);
-        ExecutionUnit? refused = null;
+        ExecutionRefusedException? refusal = null;
         try
         {
             foreach (var unit in units.SelectMany(static x => Enumerable.Repeat(x, x.Count)).TakeWhile(_ => continueOnError || !writer.HasErrors))
@@ -165,20 +174,20 @@ internal sealed class ExecutionRunner
                 cancellationToken.ThrowIfCancellationRequested();
             }
         }
-        catch (ChangeRefusedException ex)
+        catch (ExecutionRefusedException ex)
         {
-            refused = ex.Unit;
+            refusal = ex;
         }
         finally
         {
-            if (refused is null)
+            if (refusal is null)
             {
                 WriteSkipped(writer, rest);
                 await RollbackAsync(session, writer).ConfigureAwait(false);
             }
         }
 
-        return refused;
+        return refusal;
     }
 
     private static async Task ExecuteUnitAsync(IDatabaseSession session, ExecutionUnit unit, ExecutionWriter writer, CancellationToken cancellationToken)
@@ -187,7 +196,7 @@ internal sealed class ExecutionRunner
         {
             await session.ExecuteAsync(unit, writer, cancellationToken).ConfigureAwait(false);
         }
-        catch (Exception ex) when (ex is not (OperationCanceledException or ChangeRefusedException))
+        catch (Exception ex) when (ex is not (OperationCanceledException or ExecutionRefusedException))
         {
             cancellationToken.ThrowIfCancellationRequested();
             writer.Write(unit.CreateError(null, GetMessage(ex)));

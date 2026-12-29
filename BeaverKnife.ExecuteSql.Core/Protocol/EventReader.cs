@@ -15,7 +15,10 @@ public static class EventReader
                 root.ReadName("reason", ProtocolNames.ConfirmReasons),
                 root.ReadList("statements", static x => x.GetString()!),
                 root.ReadString("dataSource"),
-                root.FindString("database")),
+                root.FindString("database"))
+            {
+                Text = root.FindString("text")
+            },
             "start" => new StartEvent(root.ReadInt32("id"), root.ReadInt32("protocol"), root.ReadString("tool"), root.ReadString("server")),
             "resultSet" => new ResultSetEvent(root.ReadInt32("index"), root.ReadList("columns", ReadColumn)),
             "rows" => new RowsEvent(root.ReadInt32("index"), root.ReadList("rows", ReadRow)) { Cut = root.FindList("cut", ReadCut) ?? [] },

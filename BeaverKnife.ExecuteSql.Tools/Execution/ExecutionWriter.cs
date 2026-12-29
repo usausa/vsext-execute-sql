@@ -46,7 +46,7 @@ public sealed class ExecutionWriter : IAsyncDisposable
 
     public bool HasErrors { get; private set; }
 
-    internal bool HasPlans { get; private set; }
+    public bool HasPlans { get; private set; }
 
     internal bool CanRestart => output.CanRestart;
 

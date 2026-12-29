@@ -23,21 +23,26 @@ internal sealed class BatchObserver : IDisposable
 
     private readonly ExecutionWriter writer;
 
+    private readonly PlanRetryRule planRetryRule;
+
     private SqlDataReader? resultReader;
 
     private int recordsAffected;
 
-    public BatchObserver(SqlConnection connection, SqlCommand command, ExecutionUnit unit, ExecutionWriter writer)
+    public BatchObserver(SqlConnection connection, SqlCommand command, ExecutionUnit unit, ExecutionWriter writer, PlanRetryRule planRetryRule)
     {
         this.connection = connection;
         this.command = command;
         this.unit = unit;
         this.writer = writer;
+        this.planRetryRule = planRetryRule;
         connection.InfoMessage += OnInfoMessage;
         command.StatementCompleted += OnStatementCompleted;
     }
 
     public bool HasResultErrors { get; private set; }
+
+    public string? PlanRefusal { get; private set; }
 
     public void Dispose()
     {
@@ -56,7 +61,12 @@ internal sealed class BatchObserver : IDisposable
     {
         foreach (SqlError error in errors)
         {
-            if (error.Class > MaxInformationClass)
+            if (planRetryRule.CanRetry(unit, error.Number, error.Message, writer.HasPlans))
+            {
+                HasResultErrors = true;
+                PlanRefusal = error.Message;
+            }
+            else if (error.Class > MaxInformationClass)
             {
                 HasResultErrors = true;
                 writer.Write(BatchError.Create(unit, error.Number, error.Message, error.Procedure, error.LineNumber));

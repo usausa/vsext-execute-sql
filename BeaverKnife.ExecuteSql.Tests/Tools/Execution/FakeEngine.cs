@@ -72,6 +72,11 @@ internal sealed class FakeEngine : IDatabaseEngine
                 return Task.FromException(new ChangeRefusedException(unit, new InvalidOperationException("refused")));
             }
 
+            if ((options.Plan == PlanMode.Actual) && (unit.Keyword == "DENIED"))
+            {
+                return Task.FromException(new PlanRefusedException(unit, "denied."));
+            }
+
             return engine.Execute(unit, cancellationToken);
         }
 

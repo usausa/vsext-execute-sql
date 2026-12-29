@@ -13,6 +13,9 @@ internal static class EventExamples
             new ConfirmEvent(2, ConfirmReason.WithoutWhere, ["DELETE"], "App/app.db", null),
             """{"event":"confirm","id":2,"reason":"withoutWhere","statements":["DELETE"],"dataSource":"App/app.db"}"""),
         (
+            new ConfirmEvent(3, ConfirmReason.PlanRefused, [], "db01", "Sales") { Text = "denied" },
+            """{"event":"confirm","id":3,"reason":"planRefused","statements":[],"dataSource":"db01","database":"Sales","text":"denied"}"""),
+        (
             new StartEvent(1, 1, "1.0.0", "PostgreSQL 18.6"),
             """{"event":"start","id":1,"protocol":1,"tool":"1.0.0","server":"PostgreSQL 18.6"}"""),
         (

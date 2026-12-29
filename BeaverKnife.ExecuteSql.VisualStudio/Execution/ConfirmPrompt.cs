@@ -13,8 +13,8 @@ internal static class ConfirmPrompt
 
     internal static string CreateMessage(ConfirmEvent value, string connection)
     {
-        var text = $"{String.Join(", ", value.Statements)} will be executed on '{connection}'.";
-        return value.Reason.GetDescription() is { } description ? $"{text}{Environment.NewLine}{description}" : text;
+        var lines = new[] { value.Text, $"{value.Target} will be executed on '{connection}'.", value.Reason.GetDescription() };
+        return String.Join(Environment.NewLine, lines.Where(static x => x is not null));
     }
 
     internal static PromptOptions<bool> CreateOptions()

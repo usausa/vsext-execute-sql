@@ -6,6 +6,7 @@ public static class ConfirmReasonExtensions
     {
         ConfirmReason.WithoutWhere => "There is an UPDATE or DELETE without WHERE.",
         ConfirmReason.Refused => "The database refused to execute it as read-only.",
+        ConfirmReason.PlanRefused => "It will be executed without the execution plan.",
         _ => null
     };
 }

@@ -19,13 +19,19 @@ internal sealed class ConfirmPrompt
 
     public async Task<bool> AskAsync(ConfirmEvent value, CancellationToken cancellationToken)
     {
-        var statements = String.Join(", ", value.Statements);
         if (!environment.IsTerminal)
         {
-            throw new NotSupportedException($"{statements} on '{connectionName}' must be confirmed, but there is no terminal. Use '--yes' to execute without confirmation. Nothing was changed.");
+            throw new NotSupportedException(value.Reason == ConfirmReason.PlanRefused
+                ? $"{value.Text} Remove '--plan' to execute without the execution plan. Nothing was changed."
+                : $"{value.Target} on '{connectionName}' must be confirmed, but there is no terminal. Use '--yes' to execute without confirmation. Nothing was changed.");
         }
 
-        await writer.WriteLineAsync($"{statements} will be executed on '{connectionName}' ({FormatTarget(value)}).").ConfigureAwait(false);
+        if (value.Text is not null)
+        {
+            await writer.WriteLineAsync(value.Text).ConfigureAwait(false);
+        }
+
+        await writer.WriteLineAsync($"{value.Target} will be executed on '{connectionName}' ({FormatTarget(value)}).").ConfigureAwait(false);
         if (value.Reason.GetDescription() is { } description)
         {
             await writer.WriteLineAsync(description).ConfigureAwait(false);

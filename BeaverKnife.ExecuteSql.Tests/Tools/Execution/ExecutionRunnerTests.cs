@@ -275,6 +275,43 @@ public sealed class ExecutionRunnerTests
         Assert.Equal(isConfirmed ? 1 : 0, result.Events.OfType<MessageEvent>().Count());
     }
 
+    [Fact]
+    public async Task RefusedPlanAndChangeAreConfirmedInOrder()
+    {
+        var input = new RequestInput();
+        var engine = new FakeEngine { SupportsPlans = true };
+
+        var result = await RequestClient.RunAsync(
+            engine,
+            RequestClient.CreateRequest("denied; hidden;", "x", confirm: ConfirmMode.Changes, plan: PlanMode.Actual),
+            input,
+            x =>
+            {
+                if (x.Contains("\"confirm\"", StringComparison.Ordinal))
+                {
+                    _ = input.WriteAsync("""{"id":7,"confirm":true}""" + "\n");
+                }
+            });
+
+        Assert.Equal(0, result.ExitCode);
+        Assert.Equal(
+            ["open x 1 read-only Actual", "execute denied;", "close", "open x 1 read-only", "execute denied;", "execute hidden;", "close", "open x 1", "execute denied;", "execute hidden;", "close"],
+            engine.Calls);
+        Assert.Collection(
+            result.Events.OfType<ConfirmEvent>(),
+            static x =>
+            {
+                Assert.Equal((7, ConfirmReason.PlanRefused, "x", "main", "denied."), (x.Id, x.Reason, x.DataSource, x.Database, x.Text));
+                Assert.Empty(x.Statements);
+            },
+            static x =>
+            {
+                Assert.Equal((ConfirmReason.Refused, null), (x.Reason, x.Text));
+                Assert.Equal(["HIDDEN"], x.Statements);
+            });
+        Assert.Empty(result.Events.OfType<MessageEvent>());
+    }
+
     [Theory]
     [InlineData("a;", 0, "")]
     [InlineData("b; a;", 1, "1 statement was not executed.")]

@@ -157,6 +157,7 @@ public static class EventWriter
         json.WriteEndArray();
         json.WriteString("dataSource", confirm.DataSource);
         json.WriteOptionalString("database", confirm.Database);
+        json.WriteOptionalString("text", confirm.Text);
     }
 
     private static void WriteRows(Utf8JsonWriter json, RowsEvent rows)

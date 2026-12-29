@@ -14,7 +14,7 @@ internal sealed class SqlServerEngine : IDatabaseEngine
 
     public (string Singular, string Plural) UnitName => ("batch", "batches");
 
-    public bool SupportsPlans => false;
+    public bool SupportsPlans => true;
 
     public IReadOnlyList<ExecutionUnit> Split(string sql) => BatchReader.Read(sql);
 
@@ -45,6 +45,6 @@ internal sealed class SqlServerEngine : IDatabaseEngine
             throw new ConnectionException(BatchError.GetCode(ex.Number), $"Cannot connect to '{builder.DataSource}'.", ex);
         }
 
-        return new SqlServerSession(connection, new RowLimitRule(units), options.CommandTimeout);
+        return new SqlServerSession(connection, new RowLimitRule(units), new PlanRetryRule(units, options.Plan), options);
     }
 }

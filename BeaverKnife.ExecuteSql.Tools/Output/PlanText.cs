@@ -46,7 +46,7 @@ internal static class PlanText
 
         if (plan.Statement.Cost is { } cost)
         {
-            parts.Add($"cost {FormatNumber(cost)}");
+            parts.Add($"cost {FormatCost(cost)}");
         }
 
         return $"({String.Join(", ", parts)})";
@@ -74,6 +74,8 @@ internal static class PlanText
     }
 
     public static string FormatTime(double value) => value.ToString("0.00", CultureInfo.InvariantCulture);
+
+    private static string FormatCost(double value) => value.ToString(value < 10 ? "0.####" : "0", CultureInfo.InvariantCulture);
 
     public static string FormatNumber(double value) => value.ToString(Math.Abs(value) < 10 ? "0.##" : "0", CultureInfo.InvariantCulture);
 }

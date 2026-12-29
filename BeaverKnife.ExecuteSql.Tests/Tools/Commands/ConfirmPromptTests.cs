@@ -13,7 +13,7 @@ public sealed class ConfirmPromptTests : IDisposable
 
     private readonly TempDirectory directory = new();
 
-    private readonly FakeEngine engine = new();
+    private readonly FakeEngine engine = new() { SupportsPlans = true };
 
     public void Dispose()
     {
@@ -147,6 +147,45 @@ public sealed class ConfirmPromptTests : IDisposable
 
         Assert.Equal(new CliResult(2, string.Empty, "error: HIDDEN on 'prod' must be confirmed, but there is no terminal. Use '--yes' to execute without confirmation. Nothing was changed.\n"), result);
         Assert.Equal(["open Data Source=x 0 read-only", "execute hidden;", "close"], engine.Calls);
+    }
+
+    [Theory]
+    [InlineData("table", "y\n", 0)]
+    [InlineData("json", "y\n", 0)]
+    [InlineData("table", "n\n", 130)]
+    public async Task RefusedPlanIsConfirmed(string format, string answer, int exitCode)
+    {
+        WriteFiles(string.Empty, "info; denied;");
+
+        var result = await RunAsync(new CliClient { CurrentDirectory = directory.Path, Input = Encoding.UTF8.GetBytes(answer), IsTerminal = true }, "--plan", "actual", "--format", format, "--yes");
+
+        Assert.Equal(exitCode, result.ExitCode);
+        Assert.Contains("denied.\nSQL will be executed on 'prod' (Data Source=x, main).\nIt will be executed without the execution plan.\n" + Question, result.Error, StringComparison.Ordinal);
+        string[] first = ["open Data Source=x 0 Actual", "execute info;", "execute denied;", "close"];
+        Assert.Equal(exitCode == 0 ? [.. first, "open Data Source=x 0", "execute info;", "execute denied;", "close"] : first, engine.Calls);
+    }
+
+    [Fact]
+    public async Task RefusedPlanIsNotConfirmedAfterResult()
+    {
+        WriteFiles(string.Empty, "query;\ndenied;");
+
+        var result = await RunAsync(new CliClient { CurrentDirectory = directory.Path, Input = "y\n"u8.ToArray(), IsTerminal = true }, "--plan", "actual");
+
+        Assert.Equal(2, result.ExitCode);
+        Assert.Equal("query.sql(2,1): error: denied. There are already results, so it cannot be executed again without the execution plan. Remove '--plan' to execute it. Nothing was changed.\n", result.Error);
+        Assert.Equal(["open Data Source=x 0 Actual", "execute query;", "execute denied;", "close"], engine.Calls);
+    }
+
+    [Fact]
+    public async Task RefusedPlanNeedsTerminal()
+    {
+        WriteFiles(string.Empty, "denied;");
+
+        var result = await RunAsync(new CliClient { CurrentDirectory = directory.Path, Input = "y\n"u8.ToArray() }, "--plan", "actual");
+
+        Assert.Equal(new CliResult(2, string.Empty, "error: denied. Remove '--plan' to execute without the execution plan. Nothing was changed.\n"), result);
+        Assert.Equal(["open Data Source=x 0 Actual", "execute denied;", "close"], engine.Calls);
     }
 
     [Theory]

@@ -4,5 +4,6 @@ public enum ConfirmReason
 {
     WithoutWhere,
     Changes,
-    Refused
+    Refused,
+    PlanRefused
 }

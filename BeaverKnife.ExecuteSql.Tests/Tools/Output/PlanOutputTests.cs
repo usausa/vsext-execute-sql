@@ -86,7 +86,7 @@ public sealed class PlanOutputTests
                 "-----------+------+-------",
                 " Sort      |  0.5 |    25",
                 " └ Scan    | 9.88 |    75",
-                "(estimated plan, cost 0.03)",
+                "(estimated plan, cost 0.0333)",
                 string.Empty,
                 string.Empty
             ],

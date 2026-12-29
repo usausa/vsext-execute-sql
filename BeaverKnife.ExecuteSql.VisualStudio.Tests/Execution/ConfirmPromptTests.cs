@@ -14,6 +14,14 @@ public sealed class ConfirmPromptTests
     }
 
     [Fact]
+    public void MessageShowsCauseOfRefusedPlan()
+    {
+        var value = new ConfirmEvent(1, ConfirmReason.PlanRefused, [], "db01", "Sales") { Text = "SHOWPLAN permission denied." };
+
+        Assert.Equal("SHOWPLAN permission denied.\r\nSQL will be executed on 'dev'.\r\nIt will be executed without the execution plan.", ConfirmPrompt.CreateMessage(value, "dev"));
+    }
+
+    [Fact]
     public void CancelIsDefault()
     {
         var options = ConfirmPrompt.CreateOptions();
