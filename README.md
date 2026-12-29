@@ -14,6 +14,14 @@
 Executes the open SQL file in Visual Studio 2026 with `Alt+Q`, and shows the results and the execution plan. The same SQL can be executed from the command line.  
 2-way SQL is executed with its sample values.
 
+![Results](https://raw.githubusercontent.com/usausa/vsext-execute-sql/main/docs/images/results.png)
+
+The execution plan is shown as a tree or a graph.
+
+![Execution plan as a tree](https://raw.githubusercontent.com/usausa/vsext-execute-sql/main/docs/images/plan-tree.png)
+
+![Execution plan as a graph](https://raw.githubusercontent.com/usausa/vsext-execute-sql/main/docs/images/plan-graph.png)
+
 ## Visual Studio extension
 
 For Visual Studio 2026 18.12 or later (x64 and Arm64). The .NET 10 SDK or later is required to install the tools.

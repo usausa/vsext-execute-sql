@@ -13,4 +13,8 @@
     <ToolPackageRuntimeIdentifiersToPack Include="$(RuntimeIdentifiers)" />
   </ItemGroup>
 
+  <ItemGroup Condition="'$(PackAsTool)' == 'true' and $(RuntimeIdentifier.StartsWith('win'))">
+    <LinkerArg Include="/PDBALTPATH:%25_PDB%25" />
+  </ItemGroup>
+
 </Project>
