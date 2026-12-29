@@ -14,7 +14,7 @@ internal static class PlanReader
         PlanningMs = element.FindDouble("planningMs"),
         Properties = ReadProperties(element),
         Warnings = ReadStrings(element, "warnings"),
-        Suggestions = ReadStrings(element, "suggestions")
+        Suggestions = element.FindList("suggestions", static x => new PlanSuggestion(x.ReadString("text"), x.FindString("sql"))) ?? []
     };
 
     private static PlanOperator ReadOperator(JsonElement element) => new(element.ReadInt32("id"), ProtocolNames.PlanKinds.Find(element.ReadString("kind")) ?? PlanKind.Other, element.ReadString("name"))

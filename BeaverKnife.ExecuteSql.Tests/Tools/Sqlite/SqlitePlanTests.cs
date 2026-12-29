@@ -141,7 +141,7 @@ public sealed class SqlitePlanTests : IDisposable
     {
         var plan = Assert.Single((await ExecuteAsync("SELECT * FROM t x JOIN t y ON x.b = y.b UNION ALL SELECT * FROM t x JOIN t y ON x.b = y.b;", PlanMode.Actual)).Events.OfType<PlanEvent>());
 
-        Assert.Equal(["Add an index to 'y' (b=?)."], plan.Statement.Suggestions);
+        Assert.Equal([new PlanSuggestion("Add an index to 'y' (b=?).", null)], plan.Statement.Suggestions);
         Assert.Equal(new PlanProperty("Autoindex inserts", "198"), plan.Statement.Properties[2]);
     }
 

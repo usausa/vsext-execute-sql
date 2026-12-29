@@ -35,7 +35,38 @@ public sealed class SqlServerPlanReaderTests
             [new PlanProperty("StatementOptmEarlyAbortReason", "TimeOut"), new PlanProperty("DegreeOfParallelism", "4"), new PlanProperty("MemoryGrant", "1024"), new PlanProperty("@a", "(2) (compiled for (1))"), new PlanProperty("@b", "(1)"), new PlanProperty("@c", "(3)"), new PlanProperty("@e", "(4)")],
             statement.Properties);
         Assert.Equal(["NoJoinPredicate", "UnmatchedIndexes", "PlanAffectingConvert: ConvertIssue=Seek Plan, Expression=CONVERT_IMPLICIT(int,t.a,0)"], statement.Warnings);
-        Assert.Equal(["Add an index to 'dbo.t' (a, b, c) INCLUDE (x, y). It can reduce the cost by 100%.", "Add an index to 'dbo.u' (a). It can reduce the cost by 10%."], statement.Suggestions);
+        Assert.Equal(["Add an index to 'dbo.t' (a, b, c) INCLUDE (x, y). It can reduce the cost by 100%.", "Add an index to 'dbo.u' (a). It can reduce the cost by 10%."], statement.Suggestions.Select(static x => x.Text));
+        Assert.Equal(["CREATE INDEX [IX_t_a_b_c] ON [dbo].[t] ([a], [b], [c]) INCLUDE ([x], [y]);", "CREATE INDEX [IX_u_a] ON [dbo].[u] ([a]);"], statement.Suggestions.Select(static x => x.Sql));
+    }
+
+    [Theory]
+    [InlineData("[D]", "[t 1]", "[a]]b]", "dbo.t 1", "CREATE INDEX [IX_t 1_a]]b] ON [dbo].[t 1] ([a]]b]);")]
+    [InlineData("[o]]1]", "[t]", "[a]", "dbo.t", "CREATE INDEX [IX_t_a] ON [o]]1].[dbo].[t] ([a]);")]
+    [InlineData("[tempdb]", "[##t]", "[a]", "dbo.##t", "CREATE INDEX [IX_##t_a] ON [dbo].[##t] ([a]);")]
+    public void NamesOfSuggestedIndexAreQuoted(string database, string table, string column, string expectedTable, string expectedSql)
+    {
+        var suggestion = ReadSuggestion(database, table, column);
+
+        Assert.StartsWith($"Add an index to '{expectedTable}' (", suggestion.Text, StringComparison.Ordinal);
+        Assert.Equal(expectedSql, suggestion.Sql);
+    }
+
+    [Fact]
+    public void SuffixOfTemporaryTableIsRemoved()
+    {
+        var suggestion = ReadSuggestion("[tempdb]", $"[{"#a_b".PadRight(116, '_')}00000000000C]", "[c]");
+
+        Assert.StartsWith("Add an index to 'dbo.#a_b' (c).", suggestion.Text, StringComparison.Ordinal);
+        Assert.Equal("CREATE INDEX [IX_#a_b_c] ON [dbo].[#a_b] ([c]);", suggestion.Sql);
+    }
+
+    [Fact]
+    public void NameOfSuggestedIndexIsLimited()
+    {
+        var table = new string('t', 120);
+        var name = $"IX_{table}_column"[..128];
+
+        Assert.Equal($"CREATE INDEX [{name}] ON [dbo].[{table}] ([column]);", ReadSuggestion("[d]", $"[{table}]", "[column]").Sql);
     }
 
     [Fact]
@@ -65,7 +96,7 @@ public sealed class SqlServerPlanReaderTests
     [InlineData("""<StmtSimple StatementText="USE a" />""", null)]
     public void LastDatabaseIsFound(string statements, string? expected)
     {
-        Assert.Equal(expected, new SqlServerPlanReader(CreateDocument(statements)).FindDatabase());
+        Assert.Equal(expected, new SqlServerPlanReader(CreateDocument(statements), "d").FindDatabase());
     }
 
     [Fact]
@@ -267,7 +298,14 @@ public sealed class SqlServerPlanReaderTests
 
     private static PlanOperator ReadRoot(string root) => Assert.Single(Read(CreateDocument($"<StmtSimple><QueryPlan>{root}</QueryPlan></StmtSimple>"))).Statement.Root;
 
-    private static List<PlanEvent> Read(string xml) => new SqlServerPlanReader(xml).Read(PlanMode.Actual).ToList();
+    private static PlanSuggestion ReadSuggestion(string database, string table, string column)
+    {
+        var index = $"""<MissingIndex Database="{database}" Schema="[dbo]" Table="{table}"><ColumnGroup Usage="EQUALITY"><Column Name="{column}" /></ColumnGroup></MissingIndex>""";
+        var plan = Assert.Single(Read(CreateDocument($"""<StmtSimple><QueryPlan><MissingIndexes><MissingIndexGroup Impact="10">{index}</MissingIndexGroup></MissingIndexes>{Scan}</QueryPlan></StmtSimple>""")));
+        return Assert.Single(plan.Statement.Suggestions);
+    }
+
+    private static List<PlanEvent> Read(string xml) => new SqlServerPlanReader(xml, "d").Read(PlanMode.Actual).ToList();
 
     private static string CreateDocument(string statements) =>
         $"""<ShowPlanXML xmlns="http://schemas.microsoft.com/sqlserver/2004/07/showplan" Version="1.5"><BatchSequence><Batch><Statements>{statements}</Statements></Batch></BatchSequence></ShowPlanXML>""";

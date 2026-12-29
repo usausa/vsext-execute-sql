@@ -57,7 +57,7 @@ internal static class PlanText
         .. statement.Properties.Select(static x => $"{x.Name}: {x.Value}"),
         .. statement.Warnings.Select(static x => $"warning: {x}"),
         .. statement.Root.Enumerate().SelectMany(static x => x.Warnings.Select(warning => $"warning: {FormatName(x)}: {warning}")),
-        .. statement.Suggestions.Select(static x => $"suggestion: {x}")
+        .. statement.Suggestions.Select(static x => $"suggestion: {x.Text}")
     ];
 
     private static string FormatName(PlanOperator value) => value.Target is null ? value.Name : $"{value.Name} {value.Target.FormatName()}";

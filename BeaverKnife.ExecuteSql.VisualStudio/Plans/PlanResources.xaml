@@ -385,10 +385,21 @@
         </Grid>
     </DataTemplate>
     <DataTemplate x:Key="PlanNoteTemplate">
-        <DockPanel d:DataContext="{d:DesignInstance local:PlanNote}" Margin="0,2,0,0">
-            <vs:Image Source="{Binding Icon}" Width="16" Height="16" VerticalAlignment="Top" />
-            <TextBlock Text="{Binding Text}" TextTrimming="CharacterEllipsis" ToolTip="{Binding Text}" Margin="4,0,0,0" />
+        <DockPanel d:DataContext="{d:DesignInstance local:PlanNote}" HorizontalAlignment="Left" Margin="0,2,0,0">
+            <vs:Image Source="{Binding Icon}" Width="16" Height="16" />
+            <Button x:Name="copy" DockPanel.Dock="Right" Command="{Binding DataContext.CopyCommand, RelativeSource={RelativeSource AncestorType=TabControl}}" CommandParameter="{Binding}" ToolTip="{Binding CopyText}" AutomationProperties.AutomationId="CopySuggestion" Padding="6,0" Margin="8,0,0,0">
+                <StackPanel Orientation="Horizontal">
+                    <vs:Image Source="KnownMonikers.Copy" />
+                    <TextBlock Text="Copy" Margin="4,0,0,0" />
+                </StackPanel>
+            </Button>
+            <TextBlock Text="{Binding Text}" TextTrimming="CharacterEllipsis" ToolTip="{Binding Text}" VerticalAlignment="Center" Margin="4,0,0,0" />
         </DockPanel>
+        <DataTemplate.Triggers>
+            <DataTrigger Binding="{Binding CopyText}" Value="{x:Null}">
+                <Setter TargetName="copy" Property="Visibility" Value="Collapsed" />
+            </DataTrigger>
+        </DataTemplate.Triggers>
     </DataTemplate>
     <DataTemplate x:Key="PlanTemplate">
         <DockPanel d:DataContext="{d:DesignInstance local:PlanTab}" TextElement.Foreground="{DynamicResource {x:Static styles:VsBrushes.ToolWindowTextKey}}">

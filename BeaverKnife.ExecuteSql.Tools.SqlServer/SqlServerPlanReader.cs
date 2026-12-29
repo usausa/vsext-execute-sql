@@ -1,6 +1,5 @@
 namespace BeaverKnife.ExecuteSql.Tools.SqlServer;
 
-using System.Globalization;
 using System.Xml.Linq;
 
 using BeaverKnife.ExecuteSql.Core.Plans;
@@ -19,11 +18,14 @@ internal sealed class SqlServerPlanReader
 
     private readonly string text;
 
+    private readonly string database;
+
     private readonly XElement root;
 
-    public SqlServerPlanReader(string text)
+    public SqlServerPlanReader(string text, string database)
     {
         this.text = text;
+        this.database = database;
         root = XElement.Parse(text);
     }
 
@@ -60,7 +62,7 @@ internal sealed class SqlServerPlanReader
         return result.ToString(SaveOptions.DisableFormatting);
     }
 
-    private static PlanStatement CreateStatement(XElement statement, XElement plan, XElement planRoot)
+    private PlanStatement CreateStatement(XElement statement, XElement plan, XElement planRoot)
     {
         var value = SqlServerPlanOperator.Create(planRoot, statement.IsTrue("ExclusiveProfileTimeActive"));
         var time = plan.Find("QueryTimeStats");
@@ -72,7 +74,7 @@ internal sealed class SqlServerPlanReader
             PlanningMs = plan.FindNumber("CompileTime"),
             Properties = [.. CreateProperties(statement, StatementProperties), .. CreateProperties(plan, PlanProperties), .. (plan.Find("ParameterList")?.FindAll("ColumnReference") ?? []).SelectMany(CreateParameter)],
             Warnings = SqlServerPlanText.FormatWarnings(plan.Find("Warnings")),
-            Suggestions = plan.Descendants().Where(static x => x.Is("MissingIndexGroup")).SelectMany(CreateSuggestions).ToList()
+            Suggestions = plan.Descendants().Where(static x => x.Is("MissingIndexGroup")).SelectMany(x => SqlServerMissingIndex.CreateSuggestions(x, database)).ToList()
         };
     }
 
@@ -102,20 +104,4 @@ internal sealed class SqlServerPlanReader
             yield return new PlanProperty(parameter.FindName("Column") ?? string.Empty, (compiled is null) || (compiled == value) ? value : $"{value} (compiled for {compiled})");
         }
     }
-
-    private static IEnumerable<string> CreateSuggestions(XElement group)
-    {
-        var impact = Math.Round(group.FindNumber("Impact") ?? 0).ToString(CultureInfo.InvariantCulture);
-        foreach (var index in group.FindAll("MissingIndex"))
-        {
-            var keys = String.Join(", ", GetColumns(index, "EQUALITY").Concat(GetColumns(index, "INEQUALITY")));
-            var included = String.Join(", ", GetColumns(index, "INCLUDE"));
-            yield return $"Add an index to '{index.FindName("Schema")}.{index.FindName("Table")}' ({keys}){(included.Length == 0 ? string.Empty : $" INCLUDE ({included})")}. It can reduce the cost by {impact}%.";
-        }
-    }
-
-    private static IEnumerable<string?> GetColumns(XElement index, string usage) => index.FindAll("ColumnGroup")
-        .Where(x => x.FindText("Usage") == usage)
-        .SelectMany(static x => x.FindAll("Column"))
-        .Select(static x => x.FindName("Name"));
 }

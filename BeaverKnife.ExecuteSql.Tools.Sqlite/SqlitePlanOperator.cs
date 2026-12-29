@@ -67,12 +67,12 @@ internal static partial class SqlitePlanOperator
         return new PlanOperator(id, PlanKind.Other, text) { Properties = CreateProperties(text) };
     }
 
-    public static IReadOnlyList<string> FindMissingIndexes(PlanOperator root)
+    public static IReadOnlyList<PlanSuggestion> FindMissingIndexes(PlanOperator root)
     {
         var temporaries = root.Enumerate().Where(static x => x.Kind == PlanKind.Materialize).Select(static x => x.Target?.Table).ToHashSet();
         return root.Enumerate()
             .Where(x => IsAutomatic(x) && !temporaries.Contains(x.Target?.Table))
-            .Select(static x => $"Add an index to '{x.Target?.Table}' ({x.Condition}).")
+            .Select(static x => new PlanSuggestion($"Add an index to '{x.Target?.Table}' ({x.Condition}).", null))
             .Distinct()
             .ToList();
     }

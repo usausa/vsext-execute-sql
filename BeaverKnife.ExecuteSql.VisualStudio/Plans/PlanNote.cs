@@ -5,10 +5,11 @@ using System.Runtime.Serialization;
 [DataContract]
 internal sealed class PlanNote
 {
-    public PlanNote(string icon, string text)
+    public PlanNote(string icon, string text, string? copyText = null)
     {
         Icon = $"KnownMonikers.{icon}";
         Text = text;
+        CopyText = copyText;
     }
 
     [DataMember]
@@ -16,4 +17,7 @@ internal sealed class PlanNote
 
     [DataMember]
     public string Text { get; }
+
+    [DataMember]
+    public string? CopyText { get; }
 }

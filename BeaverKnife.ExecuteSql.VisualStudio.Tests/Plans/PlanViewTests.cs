@@ -17,9 +17,11 @@ public sealed class PlanViewTests
     [Fact]
     public void NotesAreShown()
     {
-        var statement = PlanSamples.CreateStatement() with { Properties = [new PlanProperty("a", "1"), new PlanProperty("b", "2")], Warnings = ["w"], Suggestions = ["s"] };
+        var statement = PlanSamples.CreateStatement() with { Properties = [new PlanProperty("a", "1"), new PlanProperty("b", "2")], Warnings = ["w"], Suggestions = [new PlanSuggestion("s", "q"), new PlanSuggestion("t", null)] };
+        var notes = new PlanView(PlanSamples.CreateEvent(statement)).Notes;
 
-        Assert.Equal(["a: 1  |  b: 2", "w", "s"], new PlanView(PlanSamples.CreateEvent(statement)).Notes.Select(static x => x.Text));
+        Assert.Equal(["a: 1  |  b: 2", "w", "s", "t"], notes.Select(static x => x.Text));
+        Assert.Equal([null, null, "q", "t"], notes.Select(static x => x.CopyText));
     }
 
     [Fact]

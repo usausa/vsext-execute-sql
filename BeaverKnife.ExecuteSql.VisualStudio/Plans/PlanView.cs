@@ -69,7 +69,7 @@ internal sealed class PlanView : NotifyPropertyChangedObject
 
         foreach (var suggestion in statement.Suggestions)
         {
-            yield return new PlanNote("IntellisenseLightBulb", suggestion);
+            yield return new PlanNote("IntellisenseLightBulb", suggestion.Text, suggestion.Sql ?? suggestion.Text);
         }
     }
 }

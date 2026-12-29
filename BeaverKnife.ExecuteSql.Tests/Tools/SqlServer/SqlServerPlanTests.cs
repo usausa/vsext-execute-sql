@@ -19,7 +19,7 @@ public sealed class SqlServerPlanTests : IClassFixture<SqlServerPlanDatabase>
         Assert.Equal(["SELECT x.b FROM t x WHERE x.a = 5 ORDER BY x.b DESC", "UPDATE t SET b = 'x' WHERE id = 1"], plans.Select(static x => x.Statement.Text));
         Assert.Equal(["SELECT", "UPDATE"], plans.Select(static x => x.Statement.Type));
         Assert.All(plans, static x => Assert.Equal((PlanMode.Estimated, true, null), (x.Mode, x.Statement.Cost > 0, x.Statement.ElapsedMs)));
-        Assert.All(plans, static x => Assert.Single(new SqlServerPlanReader(x.Raw).Read(PlanMode.Estimated)));
+        Assert.All(plans, static x => Assert.Single(new SqlServerPlanReader(x.Raw, string.Empty).Read(PlanMode.Estimated)));
         var operators = plans[0].Statement.Root.Enumerate().ToList();
         Assert.Equal(["Sort", "Nested Loops", "Index Seek", "Key Lookup"], operators.Select(static x => x.Name));
         Assert.Equal(["x.b DESC", null, "a=(5)", "id=x.id"], operators.Select(static x => x.Condition));
@@ -114,6 +114,26 @@ public sealed class SqlServerPlanTests : IClassFixture<SqlServerPlanDatabase>
         Assert.Equal([$"CREATE PROCEDURE p @a int AS {expected[0]}", expected[1], $"CREATE PROCEDURE p @a int AS {expected[0]}", expected[1]], estimated.Select(static x => x.Statement.Text));
         Assert.Equal([.. expected, .. expected], actual.Select(static x => x.Statement.Text));
         Assert.Contains(new PlanProperty("@a", "(2) (compiled for (1))"), actual[^1].Statement.Properties);
+    }
+
+    [Fact]
+    public async Task SuggestedIndexCanBeCreated()
+    {
+        var database = await GetDatabaseAsync();
+        var other = $"[{database.OtherName.Replace("]", "]]", StringComparison.Ordinal)}]";
+        const string Rows = "SELECT TOP 20000 ROW_NUMBER() OVER (ORDER BY (SELECT 1)) AS [k ]]1], x.column_id AS v, REPLICATE('x', 80) AS c";
+        var tables = new[] { "[s ]]1]", "#s", "##execute_sql_s", $"{other}.dbo.s" };
+        foreach (var table in tables)
+        {
+            var setup = $"{Rows} INTO {table} FROM sys.all_columns x CROSS JOIN sys.objects y;";
+            var result = await database.RunAsync($"{setup}\nGO\nSELECT x.v, COUNT(*) FROM {table} x JOIN sys.objects y ON y.object_id <> x.v WHERE x.[k ]]1] = 5 GROUP BY x.v;", PlanMode.Actual);
+            var suggestion = Assert.Single(GetPlans(result)[^1].Statement.Suggestions);
+            var isTemporary = table.StartsWith('#');
+
+            var created = await database.RunAsync($"{(isTemporary ? setup : string.Empty)}\nGO\n{suggestion.Sql}\nGO\nDROP TABLE {table};", PlanMode.None);
+
+            Assert.Equal(0, created.ExitCode);
+        }
     }
 
     [Theory]

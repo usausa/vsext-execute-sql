@@ -14,5 +14,5 @@ public sealed record PlanStatement(string Text, string Type, PlanOperator Root)
 
     public IReadOnlyList<string> Warnings { get; init; } = [];
 
-    public IReadOnlyList<string> Suggestions { get; init; } = [];
+    public IReadOnlyList<PlanSuggestion> Suggestions { get; init; } = [];
 }

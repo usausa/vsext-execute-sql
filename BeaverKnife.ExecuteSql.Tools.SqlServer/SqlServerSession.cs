@@ -22,6 +22,8 @@ internal sealed class SqlServerSession : IDatabaseSession
 
     private readonly SessionOptions options;
 
+    private readonly string initialDatabase;
+
     private bool isPlanEnabled;
 
     public SqlServerSession(SqlConnection connection, RowLimitRule rowLimitRule, PlanRetryRule planRetryRule, SessionOptions options)
@@ -30,6 +32,7 @@ internal sealed class SqlServerSession : IDatabaseSession
         this.rowLimitRule = rowLimitRule;
         this.planRetryRule = planRetryRule;
         this.options = options;
+        initialDatabase = connection.Database;
     }
 
     public string Server => $"SQL Server {connection.ServerVersion}";
@@ -131,7 +134,7 @@ internal sealed class SqlServerSession : IDatabaseSession
         string? database = null;
         while (reader.Read())
         {
-            var plans = new SqlServerPlanReader(reader.GetString(0));
+            var plans = new SqlServerPlanReader(reader.GetString(0), initialDatabase);
             foreach (var plan in plans.Read(options.Plan))
             {
                 writer.Write(plan);

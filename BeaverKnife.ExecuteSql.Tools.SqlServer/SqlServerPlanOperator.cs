@@ -64,7 +64,7 @@ internal static class SqlServerPlanOperator
     private static PlanObject CreateTarget(XElement element) => new()
     {
         Schema = element.FindName("Schema"),
-        Table = element.FindName("Table"),
+        Table = element.FindTable(),
         Index = element.FindName("Index"),
         Alias = element.FindName("Alias")
     };

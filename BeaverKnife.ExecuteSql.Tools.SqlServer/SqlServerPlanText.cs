@@ -64,7 +64,7 @@ internal static partial class SqlServerPlanText
         elements.Where(x => x.Is(names)).SelectMany(static x => x.FindAll("ColumnReference")).Select(FormatColumn).ToList();
 
     private static string FormatColumn(XElement column) =>
-        (column.FindName("Alias") ?? column.FindName("Table")) is { } table ? $"{table}.{column.FindName("Column")}" : column.FindName("Column") ?? string.Empty;
+        (column.FindName("Alias") ?? column.FindTable()) is { } table ? $"{table}.{column.FindName("Column")}" : column.FindName("Column") ?? string.Empty;
 
     private static string FormatOrder(XElement order) =>
         String.Concat(order.FindAll("ColumnReference").Select(FormatColumn)) + (order.IsTrue("Ascending") ? string.Empty : " DESC");

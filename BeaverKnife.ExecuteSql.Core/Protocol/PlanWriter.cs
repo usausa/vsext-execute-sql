@@ -16,9 +16,28 @@ internal static class PlanWriter
         json.WriteOptionalNumber("planningMs", statement.PlanningMs);
         WriteProperties(json, statement.Properties);
         WriteStrings(json, "warnings", statement.Warnings);
-        WriteStrings(json, "suggestions", statement.Suggestions);
+        WriteSuggestions(json, statement.Suggestions);
         json.WritePropertyName("root");
         WriteOperator(json, statement.Root);
+    }
+
+    private static void WriteSuggestions(Utf8JsonWriter json, IReadOnlyList<PlanSuggestion> suggestions)
+    {
+        if (suggestions.Count == 0)
+        {
+            return;
+        }
+
+        json.WriteStartArray("suggestions");
+        foreach (var suggestion in suggestions)
+        {
+            json.WriteStartObject();
+            json.WriteString("text", suggestion.Text);
+            json.WriteOptionalString("sql", suggestion.Sql);
+            json.WriteEndObject();
+        }
+
+        json.WriteEndArray();
     }
 
     private static void WriteOperator(Utf8JsonWriter json, PlanOperator value)

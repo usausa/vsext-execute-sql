@@ -70,7 +70,7 @@ public sealed class PlanOutputTests
                 Cost = 123.4,
                 Properties = [new PlanProperty("a", "1")],
                 Warnings = ["w0"],
-                Suggestions = ["s"]
+                Suggestions = [new PlanSuggestion("s", "q")]
             })));
     }
 

@@ -82,8 +82,16 @@
         "planningMs": { "$ref": "#/$defs/nonNegativeNumber" },
         "properties": { "$ref": "#/$defs/planProperties" },
         "warnings": { "type": "array", "items": { "type": "string" } },
-        "suggestions": { "type": "array", "items": { "type": "string" }, "description": "Missing indexes." },
+        "suggestions": { "type": "array", "items": { "$ref": "#/$defs/planSuggestion" }, "description": "Missing indexes." },
         "root": { "$ref": "#/$defs/planOperator" }
+      }
+    },
+    "planSuggestion": {
+      "type": "object",
+      "required": [ "text" ],
+      "properties": {
+        "text": { "type": "string" },
+        "sql": { "type": "string", "description": "SQL to create the index." }
       }
     },
     "planOperator": {

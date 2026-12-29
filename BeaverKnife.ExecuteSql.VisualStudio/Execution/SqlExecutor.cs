@@ -63,7 +63,7 @@ internal sealed class SqlExecutor
             }),
             new AsyncCommand((_, context, _) => setup?.Invoke(context) ?? Task.CompletedTask),
             new AsyncCommand((parameter, context, cancellationToken) => OpenAsync((parameter as MessageRow)?.Location, context, cancellationToken)),
-            new AsyncCommand((parameter, _, cancellationToken) => CopyAsync(parameter as TableTab, cancellationToken)),
+            new AsyncCommand((parameter, _, cancellationToken) => CopyAsync((parameter as TableTab)?.CreateText() ?? (parameter as PlanNote)?.CopyText, cancellationToken)),
             new AsyncCommand((parameter, context, cancellationToken) => SavePlanAsync(parameter as PlanTab, context, cancellationToken)),
             new AsyncCommand((parameter, context, cancellationToken) => ChangeVisibilityAsync(parameter is true, context, cancellationToken)));
         connections.Warned = x =>
@@ -472,20 +472,20 @@ internal sealed class SqlExecutor
         await context.Extensibility.Documents().OpenDocumentAsync(location.ToUri(), options, cancellationToken).ConfigureAwait(false);
     }
 
-    private async Task CopyAsync(TableTab? table, CancellationToken cancellationToken)
+    private async Task CopyAsync(string? text, CancellationToken cancellationToken)
     {
-        if (table is null)
+        if (text is null)
         {
             return;
         }
 
         try
         {
-            await Clipboard.SetTextAsync(table.CreateText(), cancellationToken).ConfigureAwait(false);
+            await Clipboard.SetTextAsync(text, cancellationToken).ConfigureAwait(false);
         }
         catch (Win32Exception ex)
         {
-            Model.AddMessage(new MessageRow(MessageKind.Error, $"The result could not be copied. {ex.Message}"));
+            Model.AddMessage(new MessageRow(MessageKind.Error, $"The text could not be copied. {ex.Message}"));
             Model.SelectMessages();
         }
     }
