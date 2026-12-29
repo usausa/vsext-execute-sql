@@ -3,6 +3,7 @@ namespace BeaverKnife.ExecuteSql.VisualStudio.Results;
 using System.Runtime.Serialization;
 
 using BeaverKnife.ExecuteSql.VisualStudio.Connections;
+using BeaverKnife.ExecuteSql.VisualStudio.Plans;
 
 using Microsoft.VisualStudio.Extensibility.UI;
 
@@ -11,10 +12,12 @@ internal sealed class ResultModel : NotifyPropertyChangedObject
 {
     private readonly MessageTab messages = new();
 
-    public ResultModel(ConnectionList connections, AsyncCommand executeCommand, AsyncCommand cancelCommand, AsyncCommand setupCommand, AsyncCommand openCommand, AsyncCommand copyCommand, AsyncCommand visibilityCommand)
+    public ResultModel(ConnectionList connections, AsyncCommand executeCommand, AsyncCommand estimatedPlanCommand, AsyncCommand actualPlanCommand, AsyncCommand cancelCommand, AsyncCommand setupCommand, AsyncCommand openCommand, AsyncCommand copyCommand, AsyncCommand visibilityCommand)
     {
         Connections = connections;
         ExecuteCommand = executeCommand;
+        EstimatedPlanCommand = estimatedPlanCommand;
+        ActualPlanCommand = actualPlanCommand;
         CancelCommand = cancelCommand;
         CancelCommand.CanExecute = false;
         SetupCommand = setupCommand;
@@ -29,6 +32,12 @@ internal sealed class ResultModel : NotifyPropertyChangedObject
 
     [DataMember]
     public AsyncCommand ExecuteCommand { get; }
+
+    [DataMember]
+    public AsyncCommand EstimatedPlanCommand { get; }
+
+    [DataMember]
+    public AsyncCommand ActualPlanCommand { get; }
 
     [DataMember]
     public AsyncCommand CancelCommand { get; }
@@ -71,24 +80,34 @@ internal sealed class ResultModel : NotifyPropertyChangedObject
 
     public void SelectMessages()
     {
+        Select(messages);
+    }
+
+    private void Select(ResultTab selected)
+    {
         foreach (var tab in Tabs)
         {
-            tab.IsSelected = tab == messages;
+            tab.IsSelected = tab == selected;
         }
 
-        messages.Change(messages.NotifySelected);
+        selected.IsSelected = true;
+        selected.Change(selected.NotifySelected);
     }
 
     public void AddTable(TableTab table)
     {
         if (Tabs.Count == 1)
         {
-            messages.IsSelected = false;
-            table.IsSelected = true;
-            table.Change(table.NotifySelected);
+            Select(table);
         }
 
-        Tabs.Insert(Tabs.Count - 1, table);
+        Tabs.Insert(Tables.Count(), table);
+    }
+
+    public void AddPlan(PlanTab plan)
+    {
+        Select(plan);
+        Tabs.Insert(Tabs.Count - 1, plan);
     }
 
     public void AddMessage(MessageRow row)

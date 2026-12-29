@@ -17,12 +17,12 @@ internal static class CommandGroups
     internal static MenuConfiguration ExecutionMenu { get; } = new(ExecutionMenuKey)
     {
         Placements = [CommandPlacement.KnownPlacements.ToolsMenu],
-        Children = [MenuChild.Command<ExecuteCommand>(), MenuChild.Command<CancelCommand>(), MenuChild.Separator, MenuChild.Command<ChangeConnectionCommand>()]
+        Children = [MenuChild.Command<ExecuteCommand>(), MenuChild.Command<ShowEstimatedPlanCommand>(), MenuChild.Command<ExecuteWithActualPlanCommand>(), MenuChild.Command<CancelCommand>(), MenuChild.Separator, MenuChild.Command<ChangeConnectionCommand>()]
     };
 
     [VisualStudioContribution]
     internal static CommandGroupConfiguration EditorContextMenu { get; } = new(GroupPlacement.VsctParent(new Guid(ShellMainMenu), EditorContextMenuId, TopPriority))
     {
-        Children = [GroupChild.Command<ExecuteCommand>()]
+        Children = [GroupChild.Command<ExecuteCommand>(), GroupChild.Command<ShowEstimatedPlanCommand>(), GroupChild.Command<ExecuteWithActualPlanCommand>()]
     };
 }

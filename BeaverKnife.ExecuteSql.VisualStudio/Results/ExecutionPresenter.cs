@@ -6,10 +6,13 @@ using BeaverKnife.ExecuteSql.Core.Configuration;
 using BeaverKnife.ExecuteSql.Core.Protocol;
 using BeaverKnife.ExecuteSql.VisualStudio.Documents;
 using BeaverKnife.ExecuteSql.VisualStudio.Execution;
+using BeaverKnife.ExecuteSql.VisualStudio.Plans;
 
 internal sealed class ExecutionPresenter
 {
     private const int MaxTables = 100;
+
+    private const int MaxPlans = 100;
 
     private readonly ResultModel model;
 
@@ -24,6 +27,10 @@ internal sealed class ExecutionPresenter
     private TableColumn[] columns = [];
 
     private TableTab? table;
+
+    private PlanTab? planTab;
+
+    private int planCount;
 
     private int cutCount;
 
@@ -62,6 +69,9 @@ internal sealed class ExecutionPresenter
             case ResultSetEndEvent resultSetEnd:
                 CompleteTable(resultSetEnd);
                 break;
+            case PlanEvent plan:
+                ShowPlan(plan);
+                break;
             case AffectedEvent affected:
                 Add(MessageKind.Information, String.Create(CultureInfo.InvariantCulture, $"({affected.Rows:N0} {(affected.Rows == 1 ? "row" : "rows")} affected)"));
                 break;
@@ -87,6 +97,8 @@ internal sealed class ExecutionPresenter
         {
             model.Clear();
             results.Clear();
+            planTab = null;
+            planCount = 0;
         }
 
         isStarted = true;
@@ -128,6 +140,20 @@ internal sealed class ExecutionPresenter
         completed.Change(() => completed.Title = $"{name} ({StatusText.FormatCount(resultSetEnd)})");
     }
 
+    private void ShowPlan(PlanEvent plan)
+    {
+        planCount++;
+        if (planTab is null)
+        {
+            planTab = new PlanTab(plan);
+            model.AddPlan(planTab);
+        }
+        else if (planCount <= MaxPlans)
+        {
+            planTab.Add(plan);
+        }
+    }
+
     private void ShowRejection(ErrorEvent error)
     {
         hasError = true;
@@ -144,6 +170,11 @@ internal sealed class ExecutionPresenter
         if (results.Count > MaxTables)
         {
             Add(MessageKind.Warning, String.Create(CultureInfo.InvariantCulture, $"Only the first {MaxTables} results are shown. {results.Count - MaxTables:N0} more {(results.Count == MaxTables + 1 ? "result was" : "results were")} returned."));
+        }
+
+        if (planCount > MaxPlans)
+        {
+            Add(MessageKind.Warning, String.Create(CultureInfo.InvariantCulture, $"Only the first {MaxPlans} execution plans are shown. {planCount - MaxPlans:N0} more {(planCount == MaxPlans + 1 ? "plan was" : "plans were")} returned."));
         }
 
         if (hasError || (completion is null))

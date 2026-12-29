@@ -29,21 +29,17 @@ internal static class PlanTable
 
     private static IEnumerable<PlanColumn> CreateColumns(PlanOperator root)
     {
-        var totalTime = root.Enumerate().Sum(static x => x.SelfMs);
-        var totalCost = root.Enumerate().Sum(static x => x.SelfCost);
-        yield return new PlanColumn("object", ColumnKind.Text, static x => PlanText.FormatTarget(x.Target));
+        var scale = new PlanScale(root);
+        yield return new PlanColumn("object", ColumnKind.Text, static x => x.Target?.FormatName());
         yield return CreateNumber("est", static x => x.EstimatedRows);
         yield return CreateNumber("actual", static x => x.ActualRows);
         yield return CreateNumber("x", static x => x.EstimatedRows > 0 ? x.ActualRows / x.EstimatedRows : null);
         yield return CreateNumber("loops", static x => x.Loops);
         yield return new PlanColumn("self ms", ColumnKind.Number, static x => x.SelfMs is { } value ? PlanText.FormatTime(value) : null);
-        yield return totalTime > 0 ? CreateRatio("time%", static x => x.SelfMs, totalTime) : CreateRatio("cost%", static x => x.SelfCost, totalCost);
+        yield return CreateNumber(scale.IsTime ? "time%" : "cost%", x => scale.GetPercentage(x) is { } value ? Math.Round(value) : null);
         yield return CreateNumber("reads", static x => x.LogicalReads);
         yield return new PlanColumn("condition", ColumnKind.Text, static x => x.Condition);
     }
-
-    private static PlanColumn CreateRatio(string name, Func<PlanOperator, double?> getValue, double? total) =>
-        CreateNumber(name, x => (total > 0) && (getValue(x) is { } value) ? Math.Round(value * 100 / total.Value) : null);
 
     private static PlanColumn CreateNumber(string name, Func<PlanOperator, double?> getValue) =>
         new(name, ColumnKind.Number, x => getValue(x) is { } value ? PlanText.FormatNumber(value) : null);

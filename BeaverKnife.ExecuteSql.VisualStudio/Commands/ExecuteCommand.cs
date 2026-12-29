@@ -1,5 +1,6 @@
 namespace BeaverKnife.ExecuteSql.VisualStudio.Commands;
 
+using BeaverKnife.ExecuteSql.Core.Protocol;
 using BeaverKnife.ExecuteSql.VisualStudio.Documents;
 using BeaverKnife.ExecuteSql.VisualStudio.Execution;
 
@@ -28,7 +29,7 @@ internal sealed class ExecuteCommand : Command
 
     public override Task ExecuteCommandAsync(IClientContext context, CancellationToken cancellationToken)
     {
-        executor.Start(context, true);
+        executor.Start(context, true, PlanMode.None);
         return Task.CompletedTask;
     }
 }

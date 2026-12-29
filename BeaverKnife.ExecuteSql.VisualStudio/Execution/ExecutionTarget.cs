@@ -37,7 +37,7 @@ internal sealed class ExecutionTarget
 
     public string DisplayName => $"{connection.Name}: {ConnectionDescription.Create(connectionString)}";
 
-    public ExecuteRequest CreateRequest(string sql) => new()
+    public ExecuteRequest CreateRequest(string sql, PlanMode plan) => new()
     {
         Id = 1,
         ConnectionString = connectionString,
@@ -46,7 +46,7 @@ internal sealed class ExecutionTarget
         MaxRows = settings.MaxRows,
         MaxCellLength = settings.MaxCellLength,
         CommandTimeout = settings.CommandTimeout,
-        Plan = PlanMode.None,
+        Plan = plan,
         Confirm = connection.Confirm ?? ConfirmMode.WithoutWhere,
         ContinueOnError = false
     };

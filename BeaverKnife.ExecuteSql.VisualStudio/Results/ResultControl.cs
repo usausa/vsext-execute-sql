@@ -7,5 +7,6 @@ internal sealed class ResultControl : RemoteUserControl
     public ResultControl(ResultModel model)
         : base(model)
     {
+        ResourceDictionaries.AddEmbeddedResource("BeaverKnife.ExecuteSql.VisualStudio.Plans.PlanResources.xaml");
     }
 }

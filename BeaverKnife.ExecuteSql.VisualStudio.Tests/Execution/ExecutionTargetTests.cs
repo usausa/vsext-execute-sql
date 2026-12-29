@@ -14,20 +14,20 @@ public sealed class ExecutionTargetTests
     public void RequestHasSettings()
     {
         var target = Create("Data Source=app.db", null);
-        var request = target?.CreateRequest("SELECT 1");
+        var request = target?.CreateRequest("SELECT 1", PlanMode.Actual);
 
         Assert.Empty(errors);
         Assert.Equal("dev: app.db", target?.DisplayName);
         Assert.Equal(DatabaseProvider.Sqlite, target?.Provider);
         Assert.Equal(
-            ("Data Source=app.db", BaseDirectory, "SELECT 1", 5, 6, 7, PlanMode.None, ConfirmMode.WithoutWhere, false),
+            ("Data Source=app.db", BaseDirectory, "SELECT 1", 5, 6, 7, PlanMode.Actual, ConfirmMode.WithoutWhere, false),
             (request?.ConnectionString, request?.BaseDirectory, request?.Sql, request?.MaxRows, request?.MaxCellLength, request?.CommandTimeout, request?.Plan, request?.Confirm, request?.ContinueOnError));
     }
 
     [Fact]
     public void ConfirmIsPassed()
     {
-        Assert.Equal(ConfirmMode.Changes, Create("Data Source=app.db", ConfirmMode.Changes)?.CreateRequest(string.Empty).Confirm);
+        Assert.Equal(ConfirmMode.Changes, Create("Data Source=app.db", ConfirmMode.Changes)?.CreateRequest(string.Empty, PlanMode.None).Confirm);
     }
 
     [Fact]

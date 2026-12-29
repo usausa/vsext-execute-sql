@@ -4,6 +4,7 @@ using System.ComponentModel;
 using System.Diagnostics;
 
 using BeaverKnife.ExecuteSql.Core.Configuration;
+using BeaverKnife.ExecuteSql.Core.Protocol;
 using BeaverKnife.ExecuteSql.VisualStudio.Connections;
 using BeaverKnife.ExecuteSql.VisualStudio.Documents;
 using BeaverKnife.ExecuteSql.VisualStudio.Results;
@@ -33,6 +34,8 @@ internal sealed class SqlExecutor
 
     private volatile Func<IClientContext, Task>? setup;
 
+    private PlanMode plan;
+
     private int isRunning;
 
     private volatile bool isWindowVisible;
@@ -47,11 +50,9 @@ internal sealed class SqlExecutor
         connections.SaveFailed = x => ShowErrors([ConfigurationLoader.CreateError(x)]);
         Model = new ResultModel(
             connections,
-            new AsyncCommand((_, context, _) =>
-            {
-                Start(context, false);
-                return Task.CompletedTask;
-            }),
+            CreateStartCommand(PlanMode.None),
+            CreateStartCommand(PlanMode.Estimated),
+            CreateStartCommand(PlanMode.Actual),
             new AsyncCommand((_, _, _) =>
             {
                 Cancel();
@@ -68,9 +69,15 @@ internal sealed class SqlExecutor
         };
     }
 
+    private AsyncCommand CreateStartCommand(PlanMode mode) => new((_, context, _) =>
+    {
+        Start(context, false, mode);
+        return Task.CompletedTask;
+    });
+
     public ResultModel Model { get; }
 
-    public void Start(IClientContext context, bool isFromEditor, ToolSetup? requestedSetup = null)
+    public void Start(IClientContext context, bool isFromEditor, PlanMode mode, ToolSetup? requestedSetup = null)
     {
         if (Interlocked.Exchange(ref isRunning, 1) != 0)
         {
@@ -78,6 +85,7 @@ internal sealed class SqlExecutor
             return;
         }
 
+        plan = mode;
         _ = ExecuteAsync(context, isFromEditor, requestedSetup);
     }
 
@@ -180,7 +188,7 @@ internal sealed class SqlExecutor
 
         var presenter = new ExecutionPresenter(Model, source, target.Provider, target.DisplayName);
         var client = new ToolClient(tool, presenter.Receive, (x, cancellationToken) => ConfirmPrompt.AskAsync(context, x, target.DisplayName, cancellationToken));
-        presenter.Complete(await RunAsync(x => client.RunAsync(target.CreateRequest(source.Text), x), "Executing", target.DisplayName).ConfigureAwait(false));
+        presenter.Complete(await RunAsync(x => client.RunAsync(target.CreateRequest(source.Text, plan), x), plan == PlanMode.Estimated ? "Getting the plan" : "Executing", target.DisplayName).ConfigureAwait(false));
         if (presenter.IsUpdateRequired)
         {
             OfferSetup(newSetup with { IsUpdate = true });
@@ -234,7 +242,7 @@ internal sealed class SqlExecutor
     {
         Offer(value.Title, "KnownMonikers.Download", $"Select '{value.Title}' to run '{value.CommandLine}'.", x =>
         {
-            Start(x, false, value);
+            Start(x, false, plan, value);
             return Task.CompletedTask;
         });
     }

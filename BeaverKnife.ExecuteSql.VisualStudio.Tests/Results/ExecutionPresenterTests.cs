@@ -5,6 +5,7 @@ using BeaverKnife.ExecuteSql.Core.Protocol;
 using BeaverKnife.ExecuteSql.VisualStudio.Connections;
 using BeaverKnife.ExecuteSql.VisualStudio.Documents;
 using BeaverKnife.ExecuteSql.VisualStudio.Execution;
+using BeaverKnife.ExecuteSql.VisualStudio.Plans;
 
 public sealed class ExecutionPresenterTests
 {
@@ -111,6 +112,58 @@ public sealed class ExecutionPresenterTests
         table.IsReady = true;
         Assert.Equal(["1", "2", "3"], table.Rows.Select(static x => x.Cells[0]));
         Assert.Equal("Result 1 (3)", table.Title);
+    }
+
+    [Fact]
+    public void PlansAreShownInOneTab()
+    {
+        presenter.Receive(PlanSamples.CreateEvent());
+        ReceiveResult(0, [["1"]]);
+        presenter.Receive(PlanSamples.CreateEvent());
+        ReceiveResult(1, [["1"]]);
+        Complete(ExecutionStatus.Ok);
+
+        Assert.Equal(["Result 1 (1)", "Result 2 (1)", "Plan", "Messages"], model.Tabs.Select(static x => x.Title));
+        Assert.Equal([false, false, true, false], model.Tabs.Select(static x => x.IsSelected));
+        model.Tabs[2].IsReady = true;
+        Assert.Equal(2, Assert.IsType<PlanTab>(model.Tabs[2]).Statements.Count);
+    }
+
+    [Fact]
+    public void PlanIsSelectedAfterResult()
+    {
+        ReceiveResult(0, [["1"]]);
+        presenter.Receive(PlanSamples.CreateEvent());
+
+        Assert.Equal([false, true, false], model.Tabs.Select(static x => x.IsSelected));
+    }
+
+    [Fact]
+    public void PlansOverLimitAreCounted()
+    {
+        for (var i = 0; i < 101; i++)
+        {
+            presenter.Receive(PlanSamples.CreateEvent());
+        }
+
+        Complete(ExecutionStatus.Ok);
+
+        model.Tabs[0].IsReady = true;
+        Assert.Equal(100, Assert.IsType<PlanTab>(model.Tabs[0]).Statements.Count);
+        Assert.Equal(["Only the first 100 execution plans are shown. 1 more plan was returned."], model.Messages.Select(static x => x.Text));
+    }
+
+    [Fact]
+    public void SecondStartClearsPlans()
+    {
+        presenter.Receive(new StartEvent(1, 1, "1.0.0", "SQLite"));
+        presenter.Receive(PlanSamples.CreateEvent());
+        presenter.Receive(new StartEvent(1, 1, "1.0.0", "SQLite"));
+        presenter.Receive(PlanSamples.CreateEvent());
+
+        model.Tabs[0].IsReady = true;
+        Assert.Single(Assert.IsType<PlanTab>(model.Tabs[0]).Statements);
+        Assert.Equal(2, model.Tabs.Count);
     }
 
     [Fact]

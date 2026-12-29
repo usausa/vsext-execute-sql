@@ -60,18 +60,7 @@ internal static class PlanText
         .. statement.Suggestions.Select(static x => $"suggestion: {x}")
     ];
 
-    private static string FormatName(PlanOperator value) => value.Target is null ? value.Name : $"{value.Name} {FormatTarget(value.Target)}";
-
-    public static string? FormatTarget(PlanObject? value)
-    {
-        if (value is null)
-        {
-            return null;
-        }
-
-        var name = String.Join('.', new[] { value.Table, value.Index }.Where(static x => x is not null));
-        return (value.Alias is null) || (value.Alias == value.Table) ? name : $"{name} {value.Alias}";
-    }
+    private static string FormatName(PlanOperator value) => value.Target is null ? value.Name : $"{value.Name} {value.Target.FormatName()}";
 
     public static string FormatTime(double value) => value.ToString("0.00", CultureInfo.InvariantCulture);
 

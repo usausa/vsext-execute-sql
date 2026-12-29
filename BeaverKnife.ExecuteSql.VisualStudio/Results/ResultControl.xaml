@@ -132,6 +132,18 @@
                     <TextBlock Text="Execute" Margin="4,0,0,0" />
                 </StackPanel>
             </Button>
+            <Button Command="{Binding EstimatedPlanCommand}" AutomationProperties.AutomationId="EstimatedPlan" Padding="6,1" Margin="4,0,0,0">
+                <StackPanel Orientation="Horizontal">
+                    <vs:Image Source="KnownMonikers.ShowCallGraph" />
+                    <TextBlock Text="Estimated Plan" Margin="4,0,0,0" />
+                </StackPanel>
+            </Button>
+            <Button Command="{Binding ActualPlanCommand}" AutomationProperties.AutomationId="ActualPlan" Padding="6,1" Margin="4,0,0,0">
+                <StackPanel Orientation="Horizontal">
+                    <vs:Image Source="KnownMonikers.RunQuery" />
+                    <TextBlock Text="Actual Plan" Margin="4,0,0,0" />
+                </StackPanel>
+            </Button>
             <Button Command="{Binding CancelCommand}" AutomationProperties.AutomationId="Cancel" Padding="6,1" Margin="4,0,0,0">
                 <StackPanel Orientation="Horizontal">
                     <vs:Image Source="KnownMonikers.Stop" />
