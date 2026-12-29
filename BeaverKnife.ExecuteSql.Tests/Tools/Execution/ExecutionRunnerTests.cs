@@ -279,7 +279,7 @@ public sealed class ExecutionRunnerTests
     public async Task RefusedPlanAndChangeAreConfirmedInOrder()
     {
         var input = new RequestInput();
-        var engine = new FakeEngine { SupportsPlans = true };
+        var engine = new FakeEngine();
 
         var result = await RequestClient.RunAsync(
             engine,
@@ -402,25 +402,11 @@ public sealed class ExecutionRunnerTests
     }
 
     [Theory]
-    [InlineData(PlanMode.Estimated)]
-    [InlineData(PlanMode.Actual)]
-    public async Task PlanIsNotSupported(PlanMode plan)
-    {
-        var engine = new FakeEngine();
-
-        var result = await RequestClient.RunAsync(engine, RequestClient.CreateRequest(Script, plan: plan));
-
-        Assert.Empty(engine.Calls);
-        Assert.Equal(2, result.ExitCode);
-        Assert.Equal(["""{"event":"error","text":"Execution plans are not supported. Nothing was executed."}"""], result.Body);
-    }
-
-    [Theory]
     [InlineData(ConfirmMode.WithoutWhere)]
     [InlineData(ConfirmMode.Changes)]
     public async Task EstimatedPlanIsNotConfirmed(ConfirmMode confirm)
     {
-        var engine = new FakeEngine { SupportsPlans = true };
+        var engine = new FakeEngine();
 
         var result = await RequestClient.RunAsync(engine, RequestClient.CreateRequest("PLAN; ALL;", plan: PlanMode.Estimated, confirm: confirm));
 
@@ -433,7 +419,7 @@ public sealed class ExecutionRunnerTests
     public async Task ActualPlanIsConfirmed()
     {
         var input = new RequestInput();
-        var engine = new FakeEngine { SupportsPlans = true };
+        var engine = new FakeEngine();
 
         var result = await RequestClient.RunAsync(engine, RequestClient.CreateRequest("ALL;", plan: PlanMode.Actual, confirm: ConfirmMode.WithoutWhere), input, _ => input.Close());
 
@@ -444,7 +430,7 @@ public sealed class ExecutionRunnerTests
     [Fact]
     public async Task ActualPlanIsReadOnly()
     {
-        var engine = new FakeEngine { SupportsPlans = true };
+        var engine = new FakeEngine();
 
         await RequestClient.RunAsync(engine, RequestClient.CreateRequest("PLAN;", plan: PlanMode.Actual, confirm: ConfirmMode.Changes));
 
@@ -460,7 +446,6 @@ public sealed class ExecutionRunnerTests
     {
         var engine = new FakeEngine
         {
-            SupportsPlans = true,
             Execute = static (unit, _) => unit.Keyword == "FAIL" ? Task.FromException(new InvalidOperationException("failed")) : Task.CompletedTask
         };
 

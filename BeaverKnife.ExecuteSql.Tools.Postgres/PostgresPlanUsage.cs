@@ -2,6 +2,8 @@ namespace BeaverKnife.ExecuteSql.Tools.Postgres;
 
 using System.Text.RegularExpressions;
 
+using BeaverKnife.ExecuteSql.Tools.Plans;
+
 internal static partial class PostgresPlanUsage
 {
     private const string CtePrefix = "CTE ";

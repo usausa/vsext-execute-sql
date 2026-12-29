@@ -16,8 +16,6 @@ internal sealed class MySqlEngine : IDatabaseEngine
 
     public (string Singular, string Plural) UnitName => ("statement", "statements");
 
-    public bool SupportsPlans => false;
-
     public IReadOnlyList<ExecutionUnit> Split(string sql) => MySqlStatementReader.Read(sql);
 
     public IReadOnlyList<StatementChange> FindChanges(ExecutionUnit unit) => MySqlChangeFinder.Find(unit);
@@ -55,7 +53,7 @@ internal sealed class MySqlEngine : IDatabaseEngine
             throw ex.SqlState is null ? new ConnectionException(null, text, ex) : new ConnectionException(StatementError.GetCode(ex), $"{text} {ex.Message}", null);
         }
 
-        return new MySqlSession(connection, units, options.IsReadOnly, options.CommandTimeout);
+        return new MySqlSession(connection, units, options);
     }
 
     private static MySqlConnectionStringBuilder ReadConnectionString(string connectionString)

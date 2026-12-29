@@ -13,8 +13,6 @@ internal sealed class FakeEngine : IDatabaseEngine
 
     public (string Singular, string Plural) UnitName => ("statement", "statements");
 
-    public bool SupportsPlans { get; init; }
-
     public int UnitCount { get; init; } = 1;
 
     public List<string> Calls { get; } = [];

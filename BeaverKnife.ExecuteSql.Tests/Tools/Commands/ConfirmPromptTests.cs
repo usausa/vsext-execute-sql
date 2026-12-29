@@ -13,7 +13,7 @@ public sealed class ConfirmPromptTests : IDisposable
 
     private readonly TempDirectory directory = new();
 
-    private readonly FakeEngine engine = new() { SupportsPlans = true };
+    private readonly FakeEngine engine = new();
 
     public void Dispose()
     {

@@ -1,8 +1,8 @@
-namespace BeaverKnife.ExecuteSql.Tools.Postgres;
+namespace BeaverKnife.ExecuteSql.Tools.Plans;
 
 using System.Text.Json;
 
-internal static class PostgresPlanElement
+public static class PlanElement
 {
     public static double? FindNumber(this JsonElement element, string name) =>
         element.TryGetProperty(name, out var value) ? value.GetDouble() : null;

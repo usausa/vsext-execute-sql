@@ -2,6 +2,8 @@ namespace BeaverKnife.ExecuteSql.Tools.Postgres;
 
 using System.Text.Json;
 
+using BeaverKnife.ExecuteSql.Tools.Plans;
+
 internal sealed class PostgresPlanNode
 {
     private readonly double[] selves;

@@ -51,11 +51,6 @@ internal sealed class ExecutionRunner
 
     private async Task<ExecutionOutcome> ExecuteAsync(ExecuteRequest request, ExecutionWriter writer, Stopwatch watch, CancellationToken cancellationToken)
     {
-        if ((request.Plan != PlanMode.None) && !engine.SupportsPlans)
-        {
-            throw new NotSupportedException($"Execution plans are not supported. {NothingExecuted}");
-        }
-
         var units = engine.Split(request.Sql);
         if (FindUnsupported(request.Sql, units) is { } error)
         {

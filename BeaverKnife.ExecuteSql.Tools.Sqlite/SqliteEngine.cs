@@ -16,8 +16,6 @@ internal sealed class SqliteEngine : IDatabaseEngine
 
     public (string Singular, string Plural) UnitName => ("statement", "statements");
 
-    public bool SupportsPlans => true;
-
     public IReadOnlyList<ExecutionUnit> Split(string sql) => StatementReader.Read(sql, Syntax, IsComplete);
 
     private static bool IsComplete(string sql, IReadOnlyList<SqlToken> tokens) =>

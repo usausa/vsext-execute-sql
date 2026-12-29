@@ -5,6 +5,7 @@ using System.Text.Json;
 using BeaverKnife.ExecuteSql.Core.Plans;
 using BeaverKnife.ExecuteSql.Core.Protocol;
 using BeaverKnife.ExecuteSql.Tools.Execution;
+using BeaverKnife.ExecuteSql.Tools.Plans;
 
 internal static class PostgresPlanReader
 {

@@ -11,8 +11,6 @@ public interface IDatabaseEngine
 
     (string Singular, string Plural) UnitName { get; }
 
-    bool SupportsPlans { get; }
-
     IReadOnlyList<ExecutionUnit> Split(string sql);
 
     IReadOnlyList<StatementChange> FindChanges(ExecutionUnit unit);

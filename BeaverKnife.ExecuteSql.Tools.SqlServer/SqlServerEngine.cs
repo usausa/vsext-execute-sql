@@ -14,8 +14,6 @@ internal sealed class SqlServerEngine : IDatabaseEngine
 
     public (string Singular, string Plural) UnitName => ("batch", "batches");
 
-    public bool SupportsPlans => true;
-
     public IReadOnlyList<ExecutionUnit> Split(string sql) => BatchReader.Read(sql);
 
     public IReadOnlyList<StatementChange> FindChanges(ExecutionUnit unit) => SqlServerChangeFinder.Find(unit);

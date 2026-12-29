@@ -4,6 +4,7 @@ using System.Globalization;
 
 using BeaverKnife.ExecuteSql.Core.Plans;
 using BeaverKnife.ExecuteSql.Core.Syntax;
+using BeaverKnife.ExecuteSql.Tools.Plans;
 
 internal static class PostgresPlanOperator
 {
@@ -83,30 +84,10 @@ internal static class PostgresPlanOperator
     {
         var predicates = Predicates.Select(x => node.Element.FindText(x)).OfType<string>().ToList();
         var parts = Keys.Select(x => node.Element.FindText(x))
-            .Prepend(predicates is [var predicate] ? TrimParentheses(predicate) : String.Join(" AND ", predicates))
+            .Prepend(predicates is [var predicate] ? PlanCondition.TrimParentheses(predicate, SqlSyntax.Postgres) : String.Join(" AND ", predicates))
             .Append(FormatGroupingSets(node));
         var condition = String.Join("; ", parts.Where(static x => !String.IsNullOrEmpty(x)));
         return condition.Length == 0 ? null : condition;
-    }
-
-    private static string TrimParentheses(string text)
-    {
-        var depth = 0;
-        foreach (var token in SqlScanner.Scan(text, SqlSyntax.Postgres))
-        {
-            depth += token.Kind switch
-            {
-                SqlTokenKind.OpenParenthesis => 1,
-                SqlTokenKind.CloseParenthesis => -1,
-                _ => 0
-            };
-            if (depth == 0)
-            {
-                return (token.Kind == SqlTokenKind.CloseParenthesis) && (token.End == text.Length) ? text[1..^1] : text;
-            }
-        }
-
-        return text;
     }
 
     private static string? FormatGroupingSets(PostgresPlanNode node)

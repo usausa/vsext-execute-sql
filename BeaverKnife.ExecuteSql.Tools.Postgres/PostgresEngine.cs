@@ -17,8 +17,6 @@ internal sealed class PostgresEngine : IDatabaseEngine
 
     public (string Singular, string Plural) UnitName => ("statement", "statements");
 
-    public bool SupportsPlans => true;
-
     public IReadOnlyList<ExecutionUnit> Split(string sql) => PostgresStatementReader.Read(sql);
 
     public IReadOnlyList<StatementChange> FindChanges(ExecutionUnit unit) => PostgresChangeFinder.Find(unit);
