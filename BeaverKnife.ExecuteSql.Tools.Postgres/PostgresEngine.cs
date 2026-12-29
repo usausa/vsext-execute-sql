@@ -1,6 +1,7 @@
 namespace BeaverKnife.ExecuteSql.Tools.Postgres;
 
 using BeaverKnife.ExecuteSql.Core.Configuration;
+using BeaverKnife.ExecuteSql.Core.Protocol;
 using BeaverKnife.ExecuteSql.Core.Syntax;
 using BeaverKnife.ExecuteSql.Tools.Execution;
 
@@ -16,7 +17,7 @@ internal sealed class PostgresEngine : IDatabaseEngine
 
     public (string Singular, string Plural) UnitName => ("statement", "statements");
 
-    public bool SupportsPlans => false;
+    public bool SupportsPlans => true;
 
     public IReadOnlyList<ExecutionUnit> Split(string sql) => PostgresStatementReader.Read(sql);
 
@@ -36,28 +37,53 @@ internal sealed class PostgresEngine : IDatabaseEngine
         builder.IncludeErrorDetail = true;
         builder.Encoding = PostgresSession.ClientEncoding;
         builder.ClientEncoding = PostgresSession.ClientEncoding;
-        if (options.IsReadOnly)
+        try
+        {
+            return await OpenSessionAsync(builder, options, cancellationToken).ConfigureAwait(false);
+        }
+        catch (NpgsqlException ex)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var text = $"Cannot connect to '{GetAddress(builder)}'.";
+            throw ex is PostgresException error ? new ConnectionException(error.SqlState, $"{text} {error.MessageText}", null) : new ConnectionException(null, text, ex);
+        }
+    }
+
+    private static async Task<PostgresSession> OpenSessionAsync(NpgsqlConnectionStringBuilder builder, SessionOptions options, CancellationToken cancellationToken)
+    {
+        var connectionString = builder.ConnectionString;
+        if (options.IsReadOnly || (options.Plan == PlanMode.Estimated))
         {
             builder.Options = $"{builder.Options ?? Environment.GetEnvironmentVariable("PGOPTIONS")} -c default_transaction_read_only=on";
         }
 
-        var dataSource = new NpgsqlSlimDataSourceBuilder(builder.ConnectionString).EnableTransportSecurity().EnableIntegratedSecurity().Build();
+        try
+        {
+            return await ConnectAsync(builder.ConnectionString, options, cancellationToken).ConfigureAwait(false);
+        }
+        catch (PostgresException ex) when ((options.Plan == PlanMode.Estimated) && (ex.SqlState == PostgresErrorCodes.ProtocolViolation))
+        {
+            return await ConnectAsync(connectionString, options, cancellationToken).ConfigureAwait(false);
+        }
+    }
+
+    private static async Task<PostgresSession> ConnectAsync(string connectionString, SessionOptions options, CancellationToken cancellationToken)
+    {
+        var dataSource = new NpgsqlSlimDataSourceBuilder(connectionString).EnableTransportSecurity().EnableIntegratedSecurity().Build();
         var connection = dataSource.CreateConnection();
         try
         {
             await connection.OpenAsync(cancellationToken).ConfigureAwait(false);
             await SetConnectionCheckAsync(connection, cancellationToken).ConfigureAwait(false);
         }
-        catch (NpgsqlException ex)
+        catch (NpgsqlException)
         {
             await connection.DisposeAsync().ConfigureAwait(false);
             await dataSource.DisposeAsync().ConfigureAwait(false);
-            cancellationToken.ThrowIfCancellationRequested();
-            var text = $"Cannot connect to '{GetAddress(builder)}'.";
-            throw ex is PostgresException error ? new ConnectionException(error.SqlState, $"{text} {error.MessageText}", null) : new ConnectionException(null, text, ex);
+            throw;
         }
 
-        return new PostgresSession(dataSource, connection, options.IsReadOnly, options.CommandTimeout);
+        return new PostgresSession(dataSource, connection, options);
     }
 
     private static async Task SetConnectionCheckAsync(NpgsqlConnection connection, CancellationToken cancellationToken)

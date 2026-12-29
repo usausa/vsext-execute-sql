@@ -18,17 +18,16 @@ internal sealed class PostgresSession : IDatabaseSession
 
     private readonly RowLimitRule rowLimitRule;
 
-    private readonly bool isReadOnly;
+    private readonly SessionOptions options;
 
-    private readonly int commandTimeout;
+    private bool isRowsMessageWritten;
 
-    public PostgresSession(NpgsqlDataSource dataSource, NpgsqlConnection connection, bool isReadOnly, int commandTimeout)
+    public PostgresSession(NpgsqlDataSource dataSource, NpgsqlConnection connection, SessionOptions options)
     {
         this.dataSource = dataSource;
         this.connection = connection;
         rowLimitRule = new RowLimitRule(dataSource, connection);
-        this.isReadOnly = isReadOnly;
-        this.commandTimeout = commandTimeout;
+        this.options = options;
     }
 
     public string Server => $"PostgreSQL {connection.ServerVersion.Split(' ')[0]}";
@@ -42,6 +41,12 @@ internal sealed class PostgresSession : IDatabaseSession
     public async Task ExecuteAsync(ExecutionUnit unit, ExecutionWriter writer, CancellationToken cancellationToken)
     {
         var tokens = SqlScanner.Scan(unit.Text, SqlSyntax.Postgres).ToList();
+        var prefix = PostgresExplain.FindPrefix(unit, tokens, options.Plan);
+        if ((options.Plan == PlanMode.Estimated) && (prefix is null) && !PostgresExplain.ChangesSession(unit, tokens))
+        {
+            return;
+        }
+
         if (StatementError.FindUnsupported(unit, tokens) is { } error)
         {
             writer.Write(error);
@@ -52,23 +57,23 @@ internal sealed class PostgresSession : IDatabaseSession
         connection.Notice += OnNotice;
         try
         {
-            await ReadAsync(unit, writer, cancellationToken).ConfigureAwait(false);
+            await (prefix is null ? ReadAsync(unit, writer, cancellationToken) : ReadPlanAsync(unit, prefix, writer, cancellationToken)).ConfigureAwait(false);
             if (PostgresTokens.IsTypeDefinition(unit.Text, tokens))
             {
                 await connection.ReloadTypesAsync(cancellationToken).ConfigureAwait(false);
             }
         }
-        catch (PostgresException ex) when (isReadOnly && (ex.SqlState == PostgresErrorCodes.ReadOnlySqlTransaction))
+        catch (PostgresException ex) when (options.IsReadOnly && (ex.SqlState == PostgresErrorCodes.ReadOnlySqlTransaction))
         {
             throw new ChangeRefusedException(unit, ex);
         }
         catch (PostgresException ex) when (!cancellationToken.IsCancellationRequested)
         {
-            writer.Write(StatementError.Create(unit, ex));
+            writer.Write(StatementError.Create(unit, ex, prefix?.Length ?? 0));
         }
         catch (NpgsqlException ex) when ((ex.InnerException is TimeoutException) && !cancellationToken.IsCancellationRequested)
         {
-            writer.Write(unit.CreateError(null, $"The statement exceeded the time limit ({commandTimeout} s)."));
+            writer.Write(unit.CreateError(null, $"The statement exceeded the time limit ({options.CommandTimeout} s)."));
         }
         finally
         {
@@ -82,13 +87,8 @@ internal sealed class PostgresSession : IDatabaseSession
 
     private async Task ReadAsync(ExecutionUnit unit, ExecutionWriter writer, CancellationToken cancellationToken)
     {
-        var command = connection.CreateCommand();
+        var command = CreateCommand(unit.Text);
         await using var commandScope = command.ConfigureAwait(false);
-        command.AllResultTypesAreUnknown = true;
-        command.CommandTimeout = commandTimeout;
-#pragma warning disable CA2100
-        command.CommandText = unit.Text;
-#pragma warning restore CA2100
         var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
         await using var readerScope = reader.ConfigureAwait(false);
         if (((reader.FieldCount > 0) || reader.HasRows) && WriteResult(command, reader, unit, writer, cancellationToken))
@@ -104,6 +104,17 @@ internal sealed class PostgresSession : IDatabaseSession
         }
     }
 
+    private NpgsqlCommand CreateCommand(string text)
+    {
+        var command = connection.CreateCommand();
+        command.AllResultTypesAreUnknown = true;
+        command.CommandTimeout = options.CommandTimeout;
+#pragma warning disable CA2100
+        command.CommandText = text;
+#pragma warning restore CA2100
+        return command;
+    }
+
     private bool WriteResult(NpgsqlCommand command, NpgsqlDataReader reader, ExecutionUnit unit, ExecutionWriter writer, CancellationToken cancellationToken)
     {
         using var cancellation = cancellationToken.Register(command.Cancel);
@@ -112,6 +123,24 @@ internal sealed class PostgresSession : IDatabaseSession
 
     private static CellValue ReadValue(NpgsqlDataReader reader, int ordinal, int maxLength) =>
         reader.IsDBNull(ordinal) ? default : CellValue.FromText(reader.GetString(ordinal), maxLength);
+
+    private async Task ReadPlanAsync(ExecutionUnit unit, string prefix, ExecutionWriter writer, CancellationToken cancellationToken)
+    {
+        var command = CreateCommand(prefix + unit.Text);
+        await using var commandScope = command.ConfigureAwait(false);
+        var text = (string)(await command.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false))!;
+        var plans = PostgresPlanReader.Read(unit, options.Plan, text);
+        foreach (var plan in plans)
+        {
+            writer.Write(plan);
+        }
+
+        if ((options.Plan == PlanMode.Actual) && !isRowsMessageWritten && PostgresExplain.ReturnsRows(unit) && plans.Any(static x => x.Statement.Root.Properties.Any(static y => y.Name == "Output")))
+        {
+            writer.Write(new MessageEvent(MessageSeverity.Info, "The rows are not shown because 'EXPLAIN ANALYZE' returns only the execution plan."));
+            isRowsMessageWritten = true;
+        }
+    }
 
     private static MessageEvent CreateMessage(PostgresNotice notice) =>
         new(notice.InvariantSeverity == "WARNING" ? MessageSeverity.Warning : MessageSeverity.Info, StatementError.FormatText(notice.MessageText, ("DETAIL", notice.Detail), ("HINT", notice.Hint)));
@@ -137,7 +166,7 @@ internal sealed class PostgresSession : IDatabaseSession
 
     public async Task<bool> RollbackAsync()
     {
-        if (connection.State != ConnectionState.Open)
+        if ((connection.State != ConnectionState.Open) || (options.Plan == PlanMode.Estimated))
         {
             return false;
         }

@@ -35,11 +35,11 @@ internal static class StatementError
         (PostgresTokens.IsWord(text, tokens, index, "STDIN") && PostgresTokens.IsWord(text, tokens, index - 1, "FROM")) ||
         (PostgresTokens.IsWord(text, tokens, index, "STDOUT") && PostgresTokens.IsWord(text, tokens, index - 1, "TO"));
 
-    public static ErrorEvent Create(ExecutionUnit unit, PostgresException exception)
+    public static ErrorEvent Create(ExecutionUnit unit, PostgresException exception, int start)
     {
         var text = FormatText(exception.MessageText, ("DETAIL", exception.Detail), ("HINT", exception.Hint), ("QUERY", exception.InternalQuery), ("CONTEXT", exception.Where));
-        return exception.Position > 0
-            ? unit.CreateError(exception.SqlState, text, FindOffset(unit.Text, exception.Position - 1))
+        return exception.Position > start
+            ? unit.CreateError(exception.SqlState, text, FindOffset(unit.Text, exception.Position - start - 1))
             : unit.CreateError(exception.SqlState, text);
     }
 

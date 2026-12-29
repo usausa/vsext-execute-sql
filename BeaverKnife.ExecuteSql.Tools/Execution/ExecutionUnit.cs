@@ -13,6 +13,8 @@ public sealed record ExecutionUnit(string Source, int Start, int End)
 
     public string Text => Source[Start..End];
 
+    public string Code => Source[CodeStart..End].TrimEnd(';').TrimEnd();
+
     public ErrorEvent CreateError(string? code, string text) => CreateError(Source, CodeStart, code, text);
 
     public ErrorEvent CreateError(string? code, string text, int offset) => CreateError(Source, Start + offset, code, text);

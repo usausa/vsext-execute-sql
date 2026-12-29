@@ -203,11 +203,7 @@ public sealed class SqlServerPlanTests : IClassFixture<SqlServerPlanDatabase>
         Assert.StartsWith(Denied, error.Text, StringComparison.Ordinal);
     }
 
-    private static async Task<SqlServerPlanDatabase> GetDatabaseAsync() => await GetFixtureAsync<SqlServerPlanDatabase>().ConfigureAwait(true);
-
-    private static async Task<T> GetFixtureAsync<T>()
-        where T : class, new() =>
-        (await TestContext.Current.GetFixture<T>().ConfigureAwait(true))!;
+    private static Task<SqlServerPlanDatabase> GetDatabaseAsync() => SharedFixture.GetAsync<SqlServerPlanDatabase>();
 
     private static List<PlanEvent> GetPlans(RequestResult result) => result.Events.OfType<PlanEvent>().ToList();
 

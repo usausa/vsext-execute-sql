@@ -78,7 +78,7 @@ internal sealed class SqlitePlanReader
 
         var children = lines.ToLookup(static x => x.ParentId);
         var root = new PlanOperator(0, GetRootKind(children[0].Select(static x => x.Text)), unit.Keyword) { Children = CreateOperators(children, 0) };
-        var statement = new PlanStatement(unit.Source[unit.CodeStart..unit.End].TrimEnd(';').TrimEnd(), unit.Keyword, root)
+        var statement = new PlanStatement(unit.Code, unit.Keyword, root)
         {
             ElapsedMs = elapsedMs,
             Properties = properties,
