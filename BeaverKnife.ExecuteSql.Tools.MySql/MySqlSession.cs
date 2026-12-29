@@ -284,7 +284,8 @@ internal sealed class MySqlSession : IDatabaseSession
                 hasResult = true;
                 var schema = await reader.GetColumnSchemaAsync(cancellationToken).ConfigureAwait(false);
                 var columns = schema.Select(static x => ColumnReader.Create((MySqlDbColumn)x)).ToList();
-                using var cancellation = cancellationToken.Register(command.Cancel);
+                var cancellation = cancellationToken.Register(command.Cancel);
+                await using var cancellationScope = cancellation.ConfigureAwait(false);
                 writer.WriteResult(reader, columns.ConvertAll(static x => x.Column), (ordinal, maxLength) => columns[ordinal].Read(reader, ordinal, maxLength), static () => false, cancellationToken);
             }
         }

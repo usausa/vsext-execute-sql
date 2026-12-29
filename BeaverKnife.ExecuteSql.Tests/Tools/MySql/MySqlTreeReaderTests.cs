@@ -8,15 +8,15 @@ public sealed class MySqlTreeReaderTests
     [Fact]
     public void StatementIsRead()
     {
-        const string Text = "-> Rows fetched before execution  (cost=0.5..1.5 rows=1) (actual time=551e-6..0.25 rows=1 loops=1)\n";
+        const string text = "-> Rows fetched before execution  (cost=0.5..1.5 rows=1) (actual time=551e-6..0.25 rows=1 loops=1)\n";
 
-        var plan = MySqlTreeReader.Read(MySqlStatementReader.Read("-- a\nWITH a AS (SELECT 1)\nSELECT * FROM a ;")[0], PlanMode.Actual, Text)!;
+        var plan = MySqlTreeReader.Read(MySqlStatementReader.Read("-- a\nWITH a AS (SELECT 1)\nSELECT * FROM a ;")[0], PlanMode.Actual, text)!;
 
-        Assert.Equal((PlanMode.Actual, "mysql-tree", Text), (plan.Mode, plan.Format, plan.Raw));
+        Assert.Equal((PlanMode.Actual, "mysql-tree", text), (plan.Mode, plan.Format, plan.Raw));
         Assert.Equal(("WITH a AS (SELECT 1)\nSELECT * FROM a", "SELECT", 1.5, 0.25), (plan.Statement.Text, plan.Statement.Type, plan.Statement.Cost, plan.Statement.ElapsedMs));
         var root = plan.Statement.Root;
         Assert.Equal((0, PlanKind.Constant, "Rows fetched before execution", null), (root.Id, root.Kind, root.Name, root.Role));
-        Assert.Equal([new PlanProperty("operation", Text[3..^1])], root.Properties);
+        Assert.Equal([new PlanProperty("operation", text[3..^1])], root.Properties);
     }
 
     [Fact]

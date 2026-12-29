@@ -18,7 +18,7 @@ internal sealed class MySqlStatement
 
     private readonly List<int> comments = [];
 
-    public MySqlStatement(string text, IReadOnlyList<SqlToken> tokens)
+    public MySqlStatement(string text, IEnumerable<SqlToken> tokens)
     {
         this.text = text;
         var comment = 0;

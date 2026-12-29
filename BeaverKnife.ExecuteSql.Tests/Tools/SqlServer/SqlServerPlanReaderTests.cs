@@ -288,7 +288,7 @@ public sealed class SqlServerPlanReaderTests
     private static string CreateScalar(string name, string expression) =>
         $"""<{name}><ScalarOperator ScalarString="{expression}"><Compare><ScalarOperator ScalarString="z" /></Compare></ScalarOperator></{name}>""";
 
-    private static string CreateOperator(string name, (int Thread, int Elapsed, int Executions, string Mode)[] threads, string content = "")
+    private static string CreateOperator(string name, IEnumerable<(int Thread, int Elapsed, int Executions, string Mode)> threads, string content = "")
     {
         var counters = threads.Select(static x => $"""<RunTimeCountersPerThread Thread="{x.Thread}" ActualRows="1" ActualElapsedms="{x.Elapsed}" ActualExecutions="{x.Executions}" ActualExecutionMode="{x.Mode}" />""");
         return $"""<RelOp PhysicalOp="{name}" LogicalOp="{name}"><RunTimeInformation>{String.Concat(counters)}</RunTimeInformation><Content>{content}</Content></RelOp>""";

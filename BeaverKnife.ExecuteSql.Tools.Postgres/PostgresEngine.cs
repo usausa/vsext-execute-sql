@@ -95,7 +95,6 @@ internal sealed class PostgresEngine : IDatabaseEngine
         }
         catch (PostgresException)
         {
-            return;
         }
     }
 

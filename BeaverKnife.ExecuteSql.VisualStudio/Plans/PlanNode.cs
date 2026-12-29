@@ -9,8 +9,11 @@ using Microsoft.VisualStudio.Extensibility.UI;
 [DataContract]
 internal sealed class PlanNode : NotifyPropertyChangedObject
 {
-    public PlanNode(PlanOperator value, PlanScale scale)
+    private readonly Action<PlanNode> selected;
+
+    public PlanNode(PlanOperator value, PlanScale scale, Action<PlanNode> selected)
     {
+        this.selected = selected;
         var percentage = scale.GetPercentage(value);
         var factor = Math.Max(1, value.ActualRows ?? 0) / Math.Max(1, value.EstimatedRows ?? 0);
         var hasFactor = (value.ActualRows is not null) && (value.EstimatedRows is not null);
@@ -34,13 +37,23 @@ internal sealed class PlanNode : NotifyPropertyChangedObject
         Reads = PlanFormat.FormatNumber(value.LogicalReads);
         Figures = CreateFigures(value).Where(static x => x.Value.Length > 0).ToList();
         Properties = value.Properties.Select(static x => new PlanItem(x.Name, x.Value)).ToList();
-        Children = value.Children.Select(x => new PlanNode(x, scale)).ToList();
+        Children = value.Children.Select(x => new PlanNode(x, scale, selected)).ToList();
     }
 
     public double? Rows { get; }
 
     [DataMember]
-    public bool IsSelected { get; set => SetProperty(ref field, value); }
+    public bool IsSelected
+    {
+        get;
+        set
+        {
+            if (SetProperty(ref field, value) && value)
+            {
+                selected(this);
+            }
+        }
+    }
 
     [DataMember]
     public bool IsExpanded { get; set => SetProperty(ref field, value); } = true;

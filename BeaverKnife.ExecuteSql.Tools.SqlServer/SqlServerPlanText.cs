@@ -60,7 +60,7 @@ internal static partial class SqlServerPlanText
     private static string FormatPairs(List<string> left, List<string> right) =>
         left.Count == right.Count ? String.Join(" AND ", left.Zip(right, static (x, y) => $"{x}={y}")) : String.Join(", ", left.Count == 0 ? right : left);
 
-    private static List<string> FindColumns(List<XElement> elements, params string[] names) =>
+    private static List<string> FindColumns(IEnumerable<XElement> elements, params string[] names) =>
         elements.Where(x => x.Is(names)).SelectMany(static x => x.FindAll("ColumnReference")).Select(FormatColumn).ToList();
 
     private static string FormatColumn(XElement column) =>

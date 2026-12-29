@@ -42,12 +42,12 @@ public sealed class SqlServerPlanTests : IClassFixture<SqlServerPlanDatabase>
     public async Task EstimatedChangeIsNotExecuted(string sql)
     {
         var database = await GetDatabaseAsync();
-        const string State = "SELECT CONCAT(COUNT(*), ' ', MAX(a), ' ', COUNT(CASE b WHEN 'p' THEN 1 END), OBJECT_ID('v'), OBJECT_ID('tempdb..##execute_sql')) FROM t;";
-        var expected = (await database.RunAsync(State, PlanMode.None)).Body;
+        const string state = "SELECT CONCAT(COUNT(*), ' ', MAX(a), ' ', COUNT(CASE b WHEN 'p' THEN 1 END), OBJECT_ID('v'), OBJECT_ID('tempdb..##execute_sql')) FROM t;";
+        var expected = (await database.RunAsync(state, PlanMode.None)).Body;
 
         await database.RunAsync(sql, PlanMode.Estimated, continueOnError: true);
 
-        Assert.Equal(expected, (await database.RunAsync(State, PlanMode.None)).Body);
+        Assert.Equal(expected, (await database.RunAsync(state, PlanMode.None)).Body);
     }
 
     [Fact]
@@ -105,11 +105,11 @@ public sealed class SqlServerPlanTests : IClassFixture<SqlServerPlanDatabase>
     public async Task StatementsInProcedureHavePlans()
     {
         var database = await GetDatabaseAsync();
-        const string Sql = "EXEC p 1;\nGO\nEXEC p 2;";
+        const string sql = "EXEC p 1;\nGO\nEXEC p 2;";
         string[] expected = ["UPDATE t SET b = 'p' WHERE id = @a", "SELECT COUNT(*) AS n FROM t WHERE a = @a"];
 
-        var estimated = GetPlans(await database.RunAsync(Sql, PlanMode.Estimated));
-        var actual = GetPlans(await database.RunAsync(Sql, PlanMode.Actual));
+        var estimated = GetPlans(await database.RunAsync(sql, PlanMode.Estimated));
+        var actual = GetPlans(await database.RunAsync(sql, PlanMode.Actual));
 
         Assert.Equal([$"CREATE PROCEDURE p @a int AS {expected[0]}", expected[1], $"CREATE PROCEDURE p @a int AS {expected[0]}", expected[1]], estimated.Select(static x => x.Statement.Text));
         Assert.Equal([.. expected, .. expected], actual.Select(static x => x.Statement.Text));
@@ -121,11 +121,11 @@ public sealed class SqlServerPlanTests : IClassFixture<SqlServerPlanDatabase>
     {
         var database = await GetDatabaseAsync();
         var other = $"[{database.OtherName.Replace("]", "]]", StringComparison.Ordinal)}]";
-        const string Rows = "SELECT TOP 20000 ROW_NUMBER() OVER (ORDER BY (SELECT 1)) AS [k ]]1], x.column_id AS v, REPLICATE('x', 80) AS c";
+        const string rows = "SELECT TOP 20000 ROW_NUMBER() OVER (ORDER BY (SELECT 1)) AS [k ]]1], x.column_id AS v, REPLICATE('x', 80) AS c";
         var tables = new[] { "[s ]]1]", "#s", "##execute_sql_s", $"{other}.dbo.s" };
         foreach (var table in tables)
         {
-            var setup = $"{Rows} INTO {table} FROM sys.all_columns x CROSS JOIN sys.objects y;";
+            var setup = $"{rows} INTO {table} FROM sys.all_columns x CROSS JOIN sys.objects y;";
             var result = await database.RunAsync($"{setup}\nGO\nSELECT x.v, COUNT(*) FROM {table} x JOIN sys.objects y ON y.object_id <> x.v WHERE x.[k ]]1] = 5 GROUP BY x.v;", PlanMode.Actual);
             var suggestion = Assert.Single(GetPlans(result)[^1].Statement.Suggestions);
             var isTemporary = table.StartsWith('#');

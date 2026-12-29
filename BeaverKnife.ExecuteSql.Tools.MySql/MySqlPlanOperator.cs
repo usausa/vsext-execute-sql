@@ -39,7 +39,7 @@ internal static partial class MySqlPlanOperator
         ("Constant row", PlanKind.Constant)
     ];
 
-    [GeneratedRegex(@"^(?<name>Table scan|Sample scan|Scan new records|Constant row|Count rows|Insert|Replace|Update|Delete) (?:on|from|in|into) (?<table>.+)$|^(?<name>Update) (?<table>.+)$", RegexOptions.Singleline)]
+    [GeneratedRegex("^(?<name>Table scan|Sample scan|Scan new records|Constant row|Count rows|Insert|Replace|Update|Delete) (?:on|from|in|into) (?<table>.+)$|^(?<name>Update) (?<table>.+)$", RegexOptions.Singleline)]
     private static partial Regex Table { get; }
 
     [GeneratedRegex(@"^(?<name>(?:(?:Single-row|Multi-range) )?(?:covering index|index|full-text index) (?<operation>[a-z -]+?)(?: \(Multi-Range Read\))?) on (?<table>.+?)(?: using (?<index>[^ ,]+))?(?<rest>(?: \(| over |, with ).*)?$", RegexOptions.Singleline | RegexOptions.IgnoreCase)]

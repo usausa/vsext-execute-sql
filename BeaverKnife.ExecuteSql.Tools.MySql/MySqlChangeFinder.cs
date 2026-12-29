@@ -46,5 +46,5 @@ internal static class MySqlChangeFinder
         }
     }
 
-    private static void AddChanges(List<StatementChange> changes, string text, List<SqlToken> tokens) => changes.AddRange(new MySqlStatement(text, tokens).FindChanges());
+    private static void AddChanges(List<StatementChange> changes, string text, IEnumerable<SqlToken> tokens) => changes.AddRange(new MySqlStatement(text, tokens).FindChanges());
 }

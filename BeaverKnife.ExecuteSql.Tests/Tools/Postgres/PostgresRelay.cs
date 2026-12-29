@@ -40,7 +40,7 @@ internal sealed class PostgresRelay : IAsyncDisposable
 
     private async Task AcceptAsync()
     {
-        while (true)
+        while (!cancellation.IsCancellationRequested)
         {
             using var client = await listener.AcceptTcpClientAsync(cancellation.Token).ConfigureAwait(true);
             Connections++;

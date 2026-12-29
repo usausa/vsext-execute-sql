@@ -36,10 +36,10 @@ public sealed class PostgresExplainTests
     [Fact]
     public void CursorIsExplainedOnlyForEstimatedPlan()
     {
-        const string Sql = "DECLARE c CURSOR FOR SELECT 1";
+        const string sql = "DECLARE c CURSOR FOR SELECT 1";
 
-        Assert.NotNull(FindPrefix(Sql, PlanMode.Estimated));
-        Assert.Null(FindPrefix(Sql, PlanMode.Actual));
+        Assert.NotNull(FindPrefix(sql, PlanMode.Estimated));
+        Assert.Null(FindPrefix(sql, PlanMode.Actual));
     }
 
     [Theory]

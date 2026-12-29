@@ -146,5 +146,5 @@ internal static class MySqlJsonReader
     }
 
     private static IEnumerable<PlanOperator> CreateSet(JsonElement set, string name, string? role) =>
-        [new PlanOperator(0, PlanKind.Union, name) { Role = role, Children = set.FindAll("query_specifications").SelectMany(x => ReadParts(x, null)).ToList() }];
+        [new(0, PlanKind.Union, name) { Role = role, Children = set.FindAll("query_specifications").SelectMany(x => ReadParts(x, null)).ToList() }];
 }

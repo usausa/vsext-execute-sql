@@ -13,12 +13,12 @@ internal static class SqlServerPlanOperator
 
     private static readonly string[] SkippedElements = ["OutputList", "RunTimeInformation", "Warnings", "DefinedValues", "ScalarOperator"];
 
-    public static PlanOperator Create(XElement element, bool isExclusive) => Create(element, 1, isExclusive).Operator;
+    public static PlanOperator Create(XElement element, bool isExclusive) => CreateWithTime(element, isExclusive).Operator;
 
-    private static (PlanOperator Operator, SqlServerPlanTime Time) Create(XElement element, int depth, bool isExclusive)
+    private static (PlanOperator Operator, SqlServerPlanTime Time) CreateWithTime(XElement element, bool isExclusive)
     {
         var elements = GetElements(element).ToList();
-        var children = elements.Where(static x => x.Is("RelOp")).Select(x => Create(x, depth + 1, isExclusive)).ToList();
+        var children = elements.Where(static x => x.Is("RelOp")).Select(x => CreateWithTime(x, isExclusive)).ToList();
         var physical = element.FindText("PhysicalOp") ?? string.Empty;
         var logical = element.FindText("LogicalOp") ?? string.Empty;
         var name = elements.Exists(static x => x.Is("IndexScan") && x.IsTrue("Lookup")) ? KeyLookup : physical;

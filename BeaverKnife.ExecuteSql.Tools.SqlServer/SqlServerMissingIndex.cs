@@ -30,10 +30,10 @@ internal static class SqlServerMissingIndex
         .SelectMany(static x => x.FindAll("Column"))
         .Select(static x => x.FindName("Name") ?? string.Empty);
 
-    private static string FormatColumns(List<string> keys, List<string> included) =>
+    private static string FormatColumns(IEnumerable<string> keys, List<string> included) =>
         $"({String.Join(", ", keys)}){(included.Count == 0 ? string.Empty : $" INCLUDE ({String.Join(", ", included)})")}";
 
-    private static string CreateName(string table, List<string> keys)
+    private static string CreateName(string table, IEnumerable<string> keys)
     {
         var name = $"IX_{table}_{String.Join('_', keys)}";
         return name.Length > MaxNameLength ? name[..MaxNameLength] : name;

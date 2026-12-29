@@ -18,7 +18,7 @@ internal static partial class StatementError
 
     private const int BrokenMaxLength = 2;
 
-    [GeneratedRegex(@"'(?<near>.*)'[^'0-9]*(?<line>[0-9]+)[^0-9]*$", RegexOptions.Singleline)]
+    [GeneratedRegex("'(?<near>.*)'[^'0-9]*(?<line>[0-9]+)[^0-9]*$", RegexOptions.Singleline)]
     private static partial Regex Position { get; }
 
     public static ErrorEvent? FindUnsupported(ExecutionUnit unit)

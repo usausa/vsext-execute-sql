@@ -15,7 +15,7 @@ internal static partial class MySqlTreeReader
 
     private const int IndentSize = 4;
 
-    [GeneratedRegex(@"^(?<indent> *)-> (?<text>.*)$", RegexOptions.Singleline)]
+    [GeneratedRegex("^(?<indent> *)-> (?<text>.*)$", RegexOptions.Singleline)]
     private static partial Regex Line { get; }
 
     [GeneratedRegex(@" +(?:\(actual time=[^ ]+?\.\.(?<time>[^ ]+) rows=(?<rows>[^ ]+) loops=(?<loops>[^ )]+)\)|(?<never>\(never executed\)))$")]
@@ -27,7 +27,7 @@ internal static partial class MySqlTreeReader
     [GeneratedRegex(@"^(?:Hash|Batch input rows|Select #[0-9]+ \(subquery in .*\)|(?:Limit table size: .*|Disable deduplication|Repeat until convergence)(?:, .*)?)$")]
     private static partial Regex Heading { get; }
 
-    [GeneratedRegex(@"^Select (?<id>#[0-9]+)")]
+    [GeneratedRegex("^Select (?<id>#[0-9]+)")]
     private static partial Regex Select { get; }
 
     public static PlanEvent? Read(ExecutionUnit unit, PlanMode mode, string text)

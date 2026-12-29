@@ -244,11 +244,10 @@ public sealed class ExecutionRunnerTests
         string[] second = ["open x 1", "execute query;", "execute b;", "execute hidden;", "execute a;", "rollback", "close"];
         var input = new RequestInput();
         var asked = new List<string>();
-        FakeEngine? engine = null;
-        engine = new FakeEngine
+        var engine = new FakeEngine
         {
             HasTransaction = true,
-            Execute = (unit, _) => (unit.Keyword == "B") && (engine!.Calls.Count == 3) ? Task.FromException(new InvalidOperationException("failed")) : Task.CompletedTask
+            Execute = (unit, _) => (unit.Keyword == "B") && (asked.Count == 0) ? Task.FromException(new InvalidOperationException("failed")) : Task.CompletedTask
         };
 
         var result = await RequestClient.RunAsync(

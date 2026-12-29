@@ -52,13 +52,13 @@ internal sealed class TableOutput : IExecutionOutput
         }
     }
 
-    private void StartTable(IReadOnlyList<ResultColumn> resultColumns)
+    private void StartTable(IEnumerable<ResultColumn> resultColumns)
     {
         columns = resultColumns.Select(static x => new TableColumn(x)).ToArray();
         positions = new int[columns.Length];
     }
 
-    private void AddRows(IReadOnlyList<string?[]> values)
+    private void AddRows(IEnumerable<string?[]> values)
     {
         if (columns.Length > 0)
         {

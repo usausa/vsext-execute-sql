@@ -61,7 +61,7 @@ public sealed class MySqlEngineTests
     [InlineData(";Old Guids=true")]
     public async Task OptionsInConnectionStringDoNotChangeValues(string options)
     {
-        const string Sql = """
+        const string sql = """
             SET sql_mode = '';
             CREATE TEMPORARY TABLE t (a date, b char(36), c binary(16), d tinyint(1));
             INSERT INTO t VALUES ('0000-00-00', 'not a guid, but it has 36 characters', x'000102030405060708090A0B0C0D0E0F', 5);
@@ -69,7 +69,7 @@ public sealed class MySqlEngineTests
             SELECT @a, t.* FROM t;
             """;
 
-        var result = await MySqlClient.RunInDatabaseAsync(Sql, options: options);
+        var result = await MySqlClient.RunInDatabaseAsync(sql, options: options);
 
         Assert.Equal([["b", "0000-00-00", "not a guid, but it has 36 characters", "0x000102030405060708090A0B0C0D0E0F", "5"]], Assert.Single(result.Events.OfType<RowsEvent>()).Rows);
         Assert.Equal(["date", "char(36)", "binary(16)", "tinyint(1)"], Assert.Single(result.Events.OfType<ResultSetEvent>()).Columns.Skip(1).Select(static x => x.Type));

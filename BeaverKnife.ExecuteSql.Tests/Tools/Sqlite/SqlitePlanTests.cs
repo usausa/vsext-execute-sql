@@ -74,10 +74,10 @@ public sealed class SqlitePlanTests : IDisposable
     [Fact]
     public async Task PragmaIsNotAppliedToEstimatedPlan()
     {
-        const string Sql = "PRAGMA automatic_index = 0; SELECT * FROM t x JOIN t y ON x.b = y.b;";
+        const string sql = "PRAGMA automatic_index = 0; SELECT * FROM t x JOIN t y ON x.b = y.b;";
 
-        var estimated = Assert.Single((await ExecuteAsync(Sql, PlanMode.Estimated)).Events.OfType<PlanEvent>());
-        var actual = Assert.Single((await ExecuteAsync(Sql, PlanMode.Actual)).Events.OfType<PlanEvent>());
+        var estimated = Assert.Single((await ExecuteAsync(sql, PlanMode.Estimated)).Events.OfType<PlanEvent>());
+        var actual = Assert.Single((await ExecuteAsync(sql, PlanMode.Actual)).Events.OfType<PlanEvent>());
 
         Assert.NotEmpty(estimated.Statement.Suggestions);
         Assert.Empty(actual.Statement.Suggestions);
@@ -170,10 +170,10 @@ public sealed class SqlitePlanTests : IDisposable
     [Fact]
     public async Task ParameterNeedsValueOnlyForExecution()
     {
-        const string Sql = "SELECT @a;";
-        Assert.Single((await ExecuteAsync(Sql, PlanMode.Estimated)).Events.OfType<PlanEvent>());
+        const string sql = "SELECT @a;";
+        Assert.Single((await ExecuteAsync(sql, PlanMode.Estimated)).Events.OfType<PlanEvent>());
 
-        var result = await ExecuteAsync(Sql, PlanMode.Actual);
+        var result = await ExecuteAsync(sql, PlanMode.Actual);
 
         Assert.Equal(new ErrorEvent(null, "The parameter '@a' has no value.") { Line = 1, Column = 8 }, Assert.Single(result.Events.OfType<ErrorEvent>()));
         Assert.Empty(result.Events.OfType<PlanEvent>());

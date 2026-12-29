@@ -5,13 +5,16 @@ using System.Runtime.Serialization;
 [DataContract]
 internal sealed class PlanCard
 {
-    public PlanCard(PlanNode node, double x, double y, double width, double height)
+    public const double Width = 200;
+    public const double Center = PlanGraphRow.Height / 2;
+
+    public PlanCard(PlanNode node, double x, double gap = 0)
     {
         Node = node;
         X = x;
-        Y = y;
-        Width = width;
-        Height = height;
+        Label = (gap > 0) && (node.Rows is { } rows) ? PlanFormat.FormatShortNumber(rows) : string.Empty;
+        LabelX = x - (gap * 0.6) + 6;
+        LabelY = Center - 16 - (PlanLine.GetThickness(node) / 2);
     }
 
     [DataMember]
@@ -21,11 +24,11 @@ internal sealed class PlanCard
     public double X { get; }
 
     [DataMember]
-    public double Y { get; }
+    public string Label { get; }
 
     [DataMember]
-    public double Width { get; }
+    public double LabelX { get; }
 
     [DataMember]
-    public double Height { get; }
+    public double LabelY { get; }
 }

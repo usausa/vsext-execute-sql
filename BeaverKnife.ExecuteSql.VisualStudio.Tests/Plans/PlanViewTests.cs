@@ -33,4 +33,28 @@ public sealed class PlanViewTests
         Assert.Equal("Cost %", columns.PercentageTitle);
         Assert.Equal([false, true, true, false, false, false, false], new[] { columns.Time, columns.Percentage, columns.EstimatedRows, columns.ActualRows, columns.Factor, columns.Loops, columns.Reads }.Select(static x => x > 0));
     }
+
+    [Fact]
+    public void OnlyOneOperatorIsSelected()
+    {
+        var view = new PlanView(PlanSamples.CreateEvent());
+        Assert.Null(view.Selected);
+
+        view.Root.Children[0].IsSelected = true;
+        view.Root.Children[1].IsSelected = true;
+
+        Assert.Same(view.Root.Children[1], view.Selected);
+        Assert.Equal([false, false, true], view.Root.Enumerate().Select(static x => x.IsSelected));
+    }
+
+    [Fact]
+    public async Task SelectCommandSelectsOperator()
+    {
+        var view = new PlanView(PlanSamples.CreateEvent()) { Root = { IsSelected = true } };
+
+        await view.SelectCommand.ExecuteAsync(view.Root.Children[0], null!, TestContext.Current.CancellationToken).ConfigureAwait(true);
+
+        Assert.Same(view.Root.Children[0], view.Selected);
+        Assert.False(view.Root.IsSelected);
+    }
 }

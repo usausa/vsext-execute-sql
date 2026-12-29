@@ -11,5 +11,5 @@ internal static class PlanSamples
 
     public static PlanEvent CreateEvent(PlanStatement? statement = null, PlanMode mode = PlanMode.Actual) => new(mode, "postgres-json", "[]", statement ?? CreateStatement());
 
-    public static PlanNode CreateNode(PlanOperator value) => new(value, new PlanScale(value));
+    public static PlanNode CreateNode(PlanOperator value) => new(value, new PlanScale(value), static _ => { });
 }

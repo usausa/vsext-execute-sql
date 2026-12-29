@@ -188,15 +188,15 @@ public sealed class PostgresPlanReaderTests
     [Fact]
     public void TimeOfCteIsSubtractedFromScans()
     {
-        const string Usage = "'Actual Loops': 1, 'Actual Total Time'";
+        const string usage = "'Actual Loops': 1, 'Actual Total Time'";
         var root = ReadRoot(CreateNode(
             "Hash Join",
-            $"{Usage}: 50",
-            CreateNode("Recursive Union", $"'Parent Relationship': 'InitPlan', 'Subplan Name': 'CTE a', {Usage}: 20", CreateNode("WorkTable Scan", $"'CTE Name': 'a', {Usage}: 5")),
-            CreateNode("CTE Scan", $"'CTE Name': 'a', 'Alias': 'x', {Usage}: 30"),
-            CreateNode("CTE Scan", $"'CTE Name': 'a', {Usage}: 10"),
-            CreateNode("CTE Scan", $"'CTE Name': 'b', {Usage}: 4"),
-            CreateNode("Subquery Scan", $"{Usage}: 6")));
+            $"{usage}: 50",
+            CreateNode("Recursive Union", $"'Parent Relationship': 'InitPlan', 'Subplan Name': 'CTE a', {usage}: 20", CreateNode("WorkTable Scan", $"'CTE Name': 'a', {usage}: 5")),
+            CreateNode("CTE Scan", $"'CTE Name': 'a', 'Alias': 'x', {usage}: 30"),
+            CreateNode("CTE Scan", $"'CTE Name': 'a', {usage}: 10"),
+            CreateNode("CTE Scan", $"'CTE Name': 'b', {usage}: 4"),
+            CreateNode("Subquery Scan", $"{usage}: 6")));
 
         Assert.Equal([0, 15, 5, 15, 5, 4, 6], root.Enumerate().Select(static x => x.SelfMs));
         Assert.Equal(new PlanObject { Table = "a", Alias = "x" }, root.Children[1].Target);

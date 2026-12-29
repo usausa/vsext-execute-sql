@@ -7,6 +7,7 @@
                     xmlns:styles="clr-namespace:Microsoft.VisualStudio.Shell;assembly=Microsoft.VisualStudio.Shell.15.0"
                     xmlns:colors="clr-namespace:Microsoft.VisualStudio.PlatformUI;assembly=Microsoft.VisualStudio.Shell.15.0"
                     mc:Ignorable="d">
+    <!-- ReSharper disable Xaml.InvalidMemberType -->
     <Style x:Key="PlanSubText" TargetType="TextBlock">
         <Setter Property="Foreground" Value="{DynamicResource {x:Static colors:EnvironmentColors.SystemGrayTextBrushKey}}" />
         <Setter Property="TextTrimming" Value="CharacterEllipsis" />
@@ -84,6 +85,7 @@
             </DataTrigger>
         </Style.Triggers>
     </Style>
+    <!-- ReSharper restore Xaml.InvalidMemberType -->
     <Style x:Key="PlanCardFactor" d:DataContext="{d:DesignInstance local:PlanNode}" TargetType="TextBlock" BasedOn="{StaticResource PlanFactor}">
         <Style.Triggers>
             <DataTrigger Binding="{Binding Mismatch}" Value="">
@@ -111,12 +113,14 @@
                     </Border>
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsMouseOver" Value="True">
+                            <!-- ReSharper disable once Xaml.InvalidMemberType -->
                             <Setter TargetName="frame" Property="Background" Value="{DynamicResource {x:Static colors:TreeViewColors.SelectedItemInactiveBrushKey}}" />
                         </Trigger>
                         <Trigger Property="IsKeyboardFocused" Value="True">
                             <Setter TargetName="frame" Property="BorderBrush" Value="{DynamicResource {x:Static styles:VsBrushes.ToolWindowTextKey}}" />
                         </Trigger>
                         <Trigger Property="IsChecked" Value="True">
+                            <!-- ReSharper disable once Xaml.InvalidMemberType -->
                             <Setter TargetName="frame" Property="BorderBrush" Value="{DynamicResource {x:Static colors:EnvironmentColors.SystemHighlightBrushKey}}" />
                         </Trigger>
                     </ControlTemplate.Triggers>
@@ -131,6 +135,7 @@
             <Setter.Value>
                 <ControlTemplate TargetType="ToggleButton">
                     <Border Width="17" Background="Transparent">
+                        <!-- ReSharper disable once Xaml.InvalidMemberType -->
                         <Path x:Name="glyph" Data="M 0,0 L 4,4 L 0,8 Z" Fill="{DynamicResource {x:Static colors:TreeViewColors.GlyphBrushKey}}" HorizontalAlignment="Center" VerticalAlignment="Center" />
                     </Border>
                     <ControlTemplate.Triggers>
@@ -142,10 +147,10 @@
             </Setter.Value>
         </Setter>
     </Style>
-    <Style x:Key="PlanDetailColumn" TargetType="ColumnDefinition">
+    <Style x:Key="PlanDetailColumn" d:DataContext="{d:DesignInstance local:PlanView}" TargetType="ColumnDefinition">
         <Setter Property="Width" Value="320" />
         <Style.Triggers>
-            <DataTrigger Binding="{Binding SelectedItem, ElementName=view}" Value="{x:Null}">
+            <DataTrigger Binding="{Binding Selected}" Value="{x:Null}">
                 <Setter Property="Width" Value="0" />
             </DataTrigger>
         </Style.Triggers>
@@ -161,6 +166,7 @@
         </Grid>
     </DataTemplate>
     <DataTemplate x:Key="PlanDetailTemplate">
+        <!-- ReSharper disable once Xaml.InvalidMemberType -->
         <Border d:DataContext="{d:DesignInstance local:PlanNode}" BorderBrush="{DynamicResource {x:Static colors:EnvironmentColors.GridLineBrushKey}}" BorderThickness="1,0,0,0">
             <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False">
                 <StackPanel Margin="8,4">
@@ -172,19 +178,24 @@
                     </DockPanel>
                     <TextBlock Text="{Binding Target}" Style="{StaticResource PlanTargetText}" TextWrapping="Wrap" Margin="0,4,0,0" />
                     <TextBlock Text="{Binding Condition}" TextWrapping="Wrap" />
+                    <!-- ReSharper disable once Xaml.InvalidMemberType -->
                     <TextBlock Text="{Binding Warning}" TextWrapping="Wrap" Foreground="{DynamicResource {x:Static colors:DecorativeColors.OrangePrimaryBrushKey}}" />
                     <ItemsControl ItemsSource="{Binding Figures}" ItemTemplate="{StaticResource PlanItemTemplate}" Focusable="False" Margin="0,6,0,0" />
+                    <!-- ReSharper disable once Xaml.InvalidMemberType -->
                     <Border Height="1" Background="{DynamicResource {x:Static colors:EnvironmentColors.GridLineBrushKey}}" Margin="0,6" />
                     <ItemsControl ItemsSource="{Binding Properties}" ItemTemplate="{StaticResource PlanItemTemplate}" Focusable="False" />
                 </StackPanel>
             </ScrollViewer>
         </Border>
     </DataTemplate>
+    <!-- ReSharper disable once Xaml.BindingWithContextNotResolved -->
     <HierarchicalDataTemplate x:Key="PlanRowTemplate" ItemsSource="{Binding Children}">
         <DockPanel d:DataContext="{d:DesignInstance local:PlanNode}" Height="22">
             <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                <!-- ReSharper disable Xaml.BindingWithContextNotResolved -->
                 <TextBlock Text="{Binding Time}" Width="{Binding DataContext.Columns.Time, RelativeSource={RelativeSource AncestorType=TreeView}}" TextAlignment="Right" />
                 <DockPanel Width="{Binding DataContext.Columns.Percentage, RelativeSource={RelativeSource AncestorType=TreeView}}">
+                    <!-- ReSharper disable once Xaml.InvalidMemberType -->
                     <Border Width="60" Height="8" Margin="14,0,0,0" Background="{DynamicResource {x:Static colors:DecorativeColors.GreySenaryBrushKey}}">
                         <Rectangle Style="{StaticResource PlanBar}">
                             <Rectangle.RenderTransform>
@@ -199,6 +210,7 @@
                 <TextBlock Text="{Binding Factor}" Style="{StaticResource PlanFactor}" Width="{Binding DataContext.Columns.Factor, RelativeSource={RelativeSource AncestorType=TreeView}}" TextAlignment="Right" />
                 <TextBlock Text="{Binding Loops}" Width="{Binding DataContext.Columns.Loops, RelativeSource={RelativeSource AncestorType=TreeView}}" TextAlignment="Right" />
                 <TextBlock Text="{Binding Reads}" Width="{Binding DataContext.Columns.Reads, RelativeSource={RelativeSource AncestorType=TreeView}}" TextAlignment="Right" />
+                <!-- ReSharper restore Xaml.BindingWithContextNotResolved -->
             </StackPanel>
             <Border Style="{StaticResource PlanTile}" Width="20" Height="20" Margin="0,0,6,0">
                 <vs:Image Source="{Binding Icon}" Width="16" Height="16" HorizontalAlignment="Center" VerticalAlignment="Center" />
@@ -206,7 +218,9 @@
             <ContentControl DockPanel.Dock="Right" Style="{StaticResource PlanWarning}" Margin="4,0">
                 <vs:Image Source="KnownMonikers.StatusWarning" Width="16" Height="16" />
             </ContentControl>
+            <!-- ReSharper disable Xaml.InvalidMemberType -->
             <TextBlock VerticalAlignment="Center" TextTrimming="CharacterEllipsis"><Run Text="{Binding Name, Mode=OneWay}" /><Run Text=" " /><Run Text="{Binding Detail, Mode=OneWay}" Foreground="{DynamicResource {x:Static colors:EnvironmentColors.SystemGrayTextBrushKey}}" /><Run Text="  " /><Run Text="{Binding Target, Mode=OneWay}" Foreground="{DynamicResource {x:Static colors:EnvironmentColors.ControlLinkTextBrushKey}}" /><Run Text="  " /><Run Text="{Binding Condition, Mode=OneWay}" Foreground="{DynamicResource {x:Static colors:EnvironmentColors.SystemGrayTextBrushKey}}" /></TextBlock>
+            <!-- ReSharper restore Xaml.InvalidMemberType -->
         </DockPanel>
     </HierarchicalDataTemplate>
     <Style x:Key="PlanRow" d:DataContext="{d:DesignInstance local:PlanNode}" TargetType="TreeViewItem">
@@ -235,9 +249,11 @@
                             <Setter TargetName="toggle" Property="Visibility" Value="Hidden" />
                         </Trigger>
                         <Trigger Property="IsSelected" Value="True">
+                            <!-- ReSharper disable Xaml.InvalidMemberType -->
                             <Setter TargetName="row" Property="Background" Value="{DynamicResource {x:Static colors:TreeViewColors.SelectedItemInactiveBrushKey}}" />
                             <Setter TargetName="row" Property="BorderBrush" Value="{DynamicResource {x:Static colors:EnvironmentColors.SystemHighlightBrushKey}}" />
                             <Setter TargetName="row" Property="TextElement.Foreground" Value="{DynamicResource {x:Static colors:TreeViewColors.SelectedItemInactiveTextBrushKey}}" />
+                            <!-- ReSharper restore Xaml.InvalidMemberType -->
                         </Trigger>
                     </ControlTemplate.Triggers>
                 </ControlTemplate>
@@ -251,11 +267,13 @@
                 <ColumnDefinition Width="4" />
                 <ColumnDefinition Style="{StaticResource PlanDetailColumn}" />
             </Grid.ColumnDefinitions>
-            <TreeView x:Name="view" ItemsSource="{Binding Rows}" ItemContainerStyle="{StaticResource PlanRow}" ItemTemplate="{StaticResource PlanRowTemplate}" BorderThickness="0" Background="Transparent" VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling" AutomationProperties.AutomationId="PlanTree">
+            <TreeView ItemsSource="{Binding Rows}" ItemContainerStyle="{StaticResource PlanRow}" ItemTemplate="{StaticResource PlanRowTemplate}" BorderThickness="0" Background="Transparent" VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling" AutomationProperties.AutomationId="PlanTree">
                 <TreeView.Template>
                     <ControlTemplate TargetType="TreeView">
                         <DockPanel>
+                            <!-- ReSharper disable Xaml.InvalidMemberType -->
                             <Border DockPanel.Dock="Top" Background="{DynamicResource {x:Static colors:HeaderColors.DefaultBrushKey}}" TextElement.Foreground="{DynamicResource {x:Static colors:HeaderColors.DefaultTextBrushKey}}">
+                                <!-- ReSharper restore Xaml.InvalidMemberType -->
                                 <DockPanel Width="{Binding ViewportWidth, ElementName=scroll}" HorizontalAlignment="Left">
                                     <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Margin="0,3">
                                         <TextBlock Text="Self (ms)" Width="{Binding Columns.Time}" TextAlignment="Right" />
@@ -269,7 +287,7 @@
                                     <TextBlock Text="Operator" Margin="6,3" />
                                 </DockPanel>
                             </Border>
-                            <ScrollViewer x:Name="scroll" Focusable="False" CanContentScroll="True" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+                            <ScrollViewer x:Name="scroll" MinHeight="22" Focusable="False" CanContentScroll="True" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
                                 <ItemsPresenter />
                             </ScrollViewer>
                         </DockPanel>
@@ -277,35 +295,32 @@
                 </TreeView.Template>
             </TreeView>
             <GridSplitter Grid.Column="1" Width="4" HorizontalAlignment="Stretch" Background="Transparent" />
-            <ContentControl Grid.Column="2" Content="{Binding SelectedItem, ElementName=view}" ContentTemplate="{StaticResource PlanDetailTemplate}" Focusable="False" />
+            <ContentControl Grid.Column="2" Content="{Binding Selected}" ContentTemplate="{StaticResource PlanDetailTemplate}" Focusable="False" />
         </Grid>
     </DataTemplate>
-    <DataTemplate x:Key="PlanEdgeTemplate">
-        <Canvas d:DataContext="{d:DesignInstance local:PlanEdge}">
-            <Path Data="{Binding Line}" StrokeThickness="{Binding Thickness}" StrokeLineJoin="Round" Stroke="{DynamicResource {x:Static colors:DecorativeColors.GreySecondaryBrushKey}}" />
-            <Path Data="{Binding Arrow}" Fill="{DynamicResource {x:Static colors:DecorativeColors.GreySecondaryBrushKey}}" />
-            <TextBlock Canvas.Left="{Binding X}" Canvas.Top="{Binding Y}" Text="{Binding Label}" FontSize="11" />
-        </Canvas>
-    </DataTemplate>
-    <Style x:Key="PlanCard" d:DataContext="{d:DesignInstance local:PlanCard}" TargetType="ListBoxItem">
-        <Setter Property="IsSelected" Value="{Binding Node.IsSelected, Mode=TwoWay}" />
-        <Setter Property="Canvas.Left" Value="{Binding X}" />
-        <Setter Property="Canvas.Top" Value="{Binding Y}" />
-        <Setter Property="Width" Value="{Binding Width}" />
-        <Setter Property="Height" Value="{Binding Height}" />
+    <ItemsPanelTemplate x:Key="PlanCanvas">
+        <Canvas />
+    </ItemsPanelTemplate>
+    <Style x:Key="PlanCard" d:DataContext="{d:DesignInstance local:PlanCard}" TargetType="RadioButton">
+        <Setter Property="IsChecked" Value="{Binding Node.IsSelected, Mode=TwoWay}" />
+        <Setter Property="GroupName" Value="PlanCard" />
+        <Setter Property="Width" Value="200" />
+        <Setter Property="Height" Value="58" />
         <Setter Property="Foreground" Value="{DynamicResource {x:Static styles:VsBrushes.ToolWindowTextKey}}" />
         <Setter Property="FocusVisualStyle" Value="{x:Null}" />
         <Setter Property="AutomationProperties.Name" Value="{Binding Node.Name}" />
         <Setter Property="Template">
             <Setter.Value>
-                <ControlTemplate TargetType="ListBoxItem">
+                <ControlTemplate TargetType="RadioButton">
                     <Grid>
+                        <!-- ReSharper disable once Xaml.InvalidMemberType -->
                         <Border x:Name="card" BorderThickness="1" BorderBrush="{DynamicResource {x:Static colors:DecorativeColors.GreySecondaryBrushKey}}" Background="{DynamicResource {x:Static styles:VsBrushes.ToolWindowBackgroundKey}}" SnapsToDevicePixels="True">
-                            <DockPanel d:DataContext="{d:DesignInstance local:PlanNode}" DataContext="{Binding Node}">
+                            <DockPanel DataContext="{Binding Node}">
                                 <Border Style="{StaticResource PlanTile}" Width="34">
                                     <vs:Image Source="{Binding Icon}" Width="24" Height="24" HorizontalAlignment="Center" VerticalAlignment="Center" />
                                 </Border>
                                 <DockPanel Margin="6,2,6,0">
+                                    <!-- ReSharper disable once Xaml.InvalidMemberType -->
                                     <Border DockPanel.Dock="Bottom" Height="4" Margin="0,0,0,3" Background="{DynamicResource {x:Static colors:DecorativeColors.GreySenaryBrushKey}}">
                                         <Rectangle Style="{StaticResource PlanBar}">
                                             <Rectangle.RenderTransform>
@@ -328,19 +343,23 @@
                                 </DockPanel>
                             </DockPanel>
                         </Border>
+                        <!-- ReSharper disable once Xaml.InvalidMemberType -->
                         <Border x:Name="mark" Margin="-3" BorderThickness="2" BorderBrush="{DynamicResource {x:Static colors:EnvironmentColors.SystemHighlightBrushKey}}" Visibility="Collapsed" />
                     </Grid>
                     <ControlTemplate.Triggers>
                         <DataTrigger Binding="{Binding Node.Heat}" Value="Low">
+                            <!-- ReSharper disable once Xaml.InvalidMemberType -->
                             <Setter TargetName="card" Property="BorderBrush" Value="{DynamicResource {x:Static colors:DecorativeColors.YellowPrimaryBrushKey}}" />
                         </DataTrigger>
                         <DataTrigger Binding="{Binding Node.Heat}" Value="Middle">
+                            <!-- ReSharper disable once Xaml.InvalidMemberType -->
                             <Setter TargetName="card" Property="BorderBrush" Value="{DynamicResource {x:Static colors:DecorativeColors.OrangePrimaryBrushKey}}" />
                         </DataTrigger>
                         <DataTrigger Binding="{Binding Node.Heat}" Value="High">
+                            <!-- ReSharper disable once Xaml.InvalidMemberType -->
                             <Setter TargetName="card" Property="BorderBrush" Value="{DynamicResource {x:Static colors:DecorativeColors.RedPrimaryBrushKey}}" />
                         </DataTrigger>
-                        <Trigger Property="IsSelected" Value="True">
+                        <Trigger Property="IsChecked" Value="True">
                             <Setter TargetName="mark" Property="Visibility" Value="Visible" />
                         </Trigger>
                     </ControlTemplate.Triggers>
@@ -348,6 +367,38 @@
             </Setter.Value>
         </Setter>
     </Style>
+    <DataTemplate x:Key="PlanLineTemplate">
+        <!-- ReSharper disable once Xaml.InvalidMemberType -->
+        <Path d:DataContext="{d:DesignInstance local:PlanLine}" Data="{Binding Data}" StrokeThickness="{Binding Thickness}" StrokeLineJoin="Round" Stroke="{DynamicResource {x:Static colors:DecorativeColors.GreySecondaryBrushKey}}" SnapsToDevicePixels="False" />
+    </DataTemplate>
+    <DataTemplate x:Key="PlanArrowTemplate">
+        <!-- ReSharper disable once Xaml.InvalidMemberType -->
+        <Path Data="{Binding}" Fill="{DynamicResource {x:Static colors:DecorativeColors.GreySecondaryBrushKey}}" SnapsToDevicePixels="False" />
+    </DataTemplate>
+    <DataTemplate x:Key="PlanCardTemplate">
+        <Canvas d:DataContext="{d:DesignInstance local:PlanCard}">
+            <TextBlock Canvas.Left="{Binding LabelX}" Canvas.Top="{Binding LabelY}" Text="{Binding Label}" FontSize="11" />
+            <RadioButton Style="{StaticResource PlanCard}" Canvas.Left="{Binding X}" Canvas.Top="7">
+                <vs:ExtensibilityUICommands.EventHandlers>
+                    <vs:EventHandlerCollection>
+                        <!-- ReSharper disable once Xaml.BindingWithContextNotResolved -->
+                        <vs:EventHandler Event="GotKeyboardFocus" Command="{Binding DataContext.SelectCommand, RelativeSource={RelativeSource AncestorType=ScrollViewer}}" CommandParameter="{Binding Node}" />
+                    </vs:EventHandlerCollection>
+                </vs:ExtensibilityUICommands.EventHandlers>
+            </RadioButton>
+        </Canvas>
+    </DataTemplate>
+    <DataTemplate x:Key="PlanGraphRowTemplate">
+        <!-- ReSharper disable Xaml.BindingWithContextNotResolved -->
+        <Viewbox d:DataContext="{d:DesignInstance local:PlanGraphRow}" StretchDirection="DownOnly" HorizontalAlignment="Left" MinWidth="{Binding DataContext.Graph.MinWidth, RelativeSource={RelativeSource AncestorType=ScrollViewer}}" MaxWidth="{Binding ViewportWidth, RelativeSource={RelativeSource AncestorType=ScrollViewer}}">
+            <Canvas Width="{Binding DataContext.Graph.Width, RelativeSource={RelativeSource AncestorType=ScrollViewer}}" Height="72">
+                <!-- ReSharper restore Xaml.BindingWithContextNotResolved -->
+                <ItemsControl ItemsSource="{Binding Lines}" ItemTemplate="{StaticResource PlanLineTemplate}" ItemsPanel="{StaticResource PlanCanvas}" Focusable="False" />
+                <ItemsControl ItemsSource="{Binding Arrows}" ItemTemplate="{StaticResource PlanArrowTemplate}" ItemsPanel="{StaticResource PlanCanvas}" Focusable="False" />
+                <ItemsControl ItemsSource="{Binding Cards}" ItemTemplate="{StaticResource PlanCardTemplate}" ItemsPanel="{StaticResource PlanCanvas}" Focusable="False" />
+            </Canvas>
+        </Viewbox>
+    </DataTemplate>
     <DataTemplate x:Key="PlanGraphTemplate">
         <Grid d:DataContext="{d:DesignInstance local:PlanView}">
             <Grid.ColumnDefinitions>
@@ -355,38 +406,28 @@
                 <ColumnDefinition Width="4" />
                 <ColumnDefinition Style="{StaticResource PlanDetailColumn}" />
             </Grid.ColumnDefinitions>
-            <ScrollViewer x:Name="scroll" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto" Focusable="False">
-                <Viewbox StretchDirection="DownOnly" HorizontalAlignment="Left" VerticalAlignment="Top" MinWidth="{Binding Graph.MinWidth}" MaxWidth="{Binding ViewportWidth, ElementName=scroll}">
-                    <Grid Width="{Binding Graph.Width}" Height="{Binding Graph.Height}">
-                        <ItemsControl ItemsSource="{Binding Graph.Edges}" ItemTemplate="{StaticResource PlanEdgeTemplate}" Focusable="False">
-                            <ItemsControl.ItemsPanel>
-                                <ItemsPanelTemplate>
-                                    <Canvas />
-                                </ItemsPanelTemplate>
-                            </ItemsControl.ItemsPanel>
-                        </ItemsControl>
-                        <ListBox x:Name="view" ItemsSource="{Binding Graph.Cards}" ItemContainerStyle="{StaticResource PlanCard}" Background="Transparent" BorderThickness="0" Padding="0" KeyboardNavigation.DirectionalNavigation="Contained" AutomationProperties.AutomationId="PlanGraph">
-                            <ListBox.Template>
-                                <ControlTemplate TargetType="ListBox">
-                                    <ItemsPresenter />
-                                </ControlTemplate>
-                            </ListBox.Template>
-                            <ListBox.ItemsPanel>
-                                <ItemsPanelTemplate>
-                                    <Canvas />
-                                </ItemsPanelTemplate>
-                            </ListBox.ItemsPanel>
-                        </ListBox>
-                    </Grid>
-                </Viewbox>
-            </ScrollViewer>
+            <ItemsControl ItemsSource="{Binding Graph.Rows, FallbackValue={x:Null}}" ItemTemplate="{StaticResource PlanGraphRowTemplate}" Focusable="False" VirtualizingPanel.VirtualizationMode="Recycling" VirtualizingPanel.ScrollUnit="Pixel" VirtualizingPanel.CacheLength="1" VirtualizingPanel.CacheLengthUnit="Page" KeyboardNavigation.DirectionalNavigation="Contained" AutomationProperties.AutomationId="PlanGraph">
+                <ItemsControl.Template>
+                    <ControlTemplate TargetType="ItemsControl">
+                        <ScrollViewer MinHeight="22" CanContentScroll="True" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto" Focusable="False">
+                            <ItemsPresenter Margin="0,5" />
+                        </ScrollViewer>
+                    </ControlTemplate>
+                </ItemsControl.Template>
+                <ItemsControl.ItemsPanel>
+                    <ItemsPanelTemplate>
+                        <VirtualizingStackPanel />
+                    </ItemsPanelTemplate>
+                </ItemsControl.ItemsPanel>
+            </ItemsControl>
             <GridSplitter Grid.Column="1" Width="4" HorizontalAlignment="Stretch" Background="Transparent" />
-            <ContentControl Grid.Column="2" Content="{Binding SelectedItem.Node, ElementName=view}" ContentTemplate="{StaticResource PlanDetailTemplate}" Focusable="False" />
+            <ContentControl Grid.Column="2" Content="{Binding Selected}" ContentTemplate="{StaticResource PlanDetailTemplate}" Focusable="False" />
         </Grid>
     </DataTemplate>
     <DataTemplate x:Key="PlanNoteTemplate">
         <DockPanel d:DataContext="{d:DesignInstance local:PlanNote}" HorizontalAlignment="Left" Margin="0,2,0,0">
             <vs:Image Source="{Binding Icon}" Width="16" Height="16" />
+            <!-- ReSharper disable once Xaml.BindingWithContextNotResolved -->
             <Button x:Name="copy" DockPanel.Dock="Right" Command="{Binding DataContext.CopyCommand, RelativeSource={RelativeSource AncestorType=TabControl}}" CommandParameter="{Binding}" ToolTip="{Binding CopyText}" AutomationProperties.AutomationId="CopySuggestion" Padding="6,0" Margin="8,0,0,0">
                 <StackPanel Orientation="Horizontal">
                     <vs:Image Source="KnownMonikers.Copy" />
@@ -396,6 +437,7 @@
             <TextBlock Text="{Binding Text}" TextTrimming="CharacterEllipsis" ToolTip="{Binding Text}" VerticalAlignment="Center" Margin="4,0,0,0" />
         </DockPanel>
         <DataTemplate.Triggers>
+            <!-- ReSharper disable once Xaml.BindingWithContextNotResolved -->
             <DataTrigger Binding="{Binding CopyText}" Value="{x:Null}">
                 <Setter TargetName="copy" Property="Visibility" Value="Collapsed" />
             </DataTrigger>
@@ -416,6 +458,7 @@
                         <TextBlock Text="Graph" Margin="4,0,0,0" />
                     </StackPanel>
                 </RadioButton>
+                <!-- ReSharper disable once Xaml.BindingWithContextNotResolved -->
                 <Button DockPanel.Dock="Right" Command="{Binding DataContext.SavePlanCommand, RelativeSource={RelativeSource AncestorType=TabControl}}" CommandParameter="{Binding}" AutomationProperties.AutomationId="SavePlan" Padding="6,1" Margin="12,0,0,0">
                     <StackPanel Orientation="Horizontal">
                         <vs:Image Source="KnownMonikers.Save" />

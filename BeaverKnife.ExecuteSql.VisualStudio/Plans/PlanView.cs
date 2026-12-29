@@ -13,11 +13,16 @@ internal sealed class PlanView : NotifyPropertyChangedObject
     public PlanView(PlanEvent plan)
     {
         var scale = new PlanScale(plan.Statement.Root);
-        Root = new PlanNode(plan.Statement.Root, scale);
+        Root = new PlanNode(plan.Statement.Root, scale, Select);
         Columns = new PlanColumns(Root, scale.IsTime);
         Rows = [Root];
         Summary = CreateSummary(plan, Root.Enumerate().Count());
         Notes = CreateNotes(plan.Statement).ToList();
+        SelectCommand = new AsyncCommand((parameter, _, _) =>
+        {
+            (parameter as PlanNode)?.IsSelected = true;
+            return Task.CompletedTask;
+        });
     }
 
     public PlanNode Root { get; }
@@ -35,11 +40,27 @@ internal sealed class PlanView : NotifyPropertyChangedObject
     public IReadOnlyList<PlanNote> Notes { get; }
 
     [DataMember]
+    public PlanNode? Selected { get; private set => SetProperty(ref field, value); }
+
+    [DataMember]
+    public AsyncCommand SelectCommand { get; }
+
+    [DataMember]
     public PlanGraph? Graph { get; private set => SetProperty(ref field, value); }
 
     public void CreateGraph()
     {
         Graph ??= new PlanGraph(Root);
+    }
+
+    private void Select(PlanNode node)
+    {
+        var previous = Selected;
+        Selected = node;
+        if (previous != node)
+        {
+            previous?.IsSelected = false;
+        }
     }
 
     private static string CreateSummary(PlanEvent plan, int count)

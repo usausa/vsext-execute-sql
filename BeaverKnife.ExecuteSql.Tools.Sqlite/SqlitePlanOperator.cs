@@ -11,31 +11,31 @@ internal static partial class SqlitePlanOperator
     [GeneratedRegex(@"^(?<name>SCAN|SEARCH) (?:(?<constant>(?:[0-9]+ )?CONSTANT ROWS?)|(?<table>.+?)(?: (?<detail>EXISTS))?(?: USING (?<detail>INTEGER PRIMARY KEY|PRIMARY KEY|AUTOMATIC (?:PARTIAL )?COVERING INDEX|(?:COVERING )?INDEX (?<index>.+?))(?: \((?<condition>.*)\))?)?(?: (?<detail>(?<virtual>VIRTUAL TABLE INDEX .*?)))?(?: (?<detail>LEFT-JOIN))?)$", RegexOptions.Singleline)]
     private static partial Regex TablePattern { get; }
 
-    [GeneratedRegex(@"^(?<name>USE TEMP B-TREE FOR .*ORDER BY)$")]
+    [GeneratedRegex("^(?<name>USE TEMP B-TREE FOR .*ORDER BY)$")]
     private static partial Regex SortPattern { get; }
 
-    [GeneratedRegex(@"^(?<name>USE TEMP B-TREE FOR .+)$")]
+    [GeneratedRegex("^(?<name>USE TEMP B-TREE FOR .+)$")]
     private static partial Regex AggregatePattern { get; }
 
     [GeneratedRegex(@"^(?:(?<name>BLOOM FILTER) ON (?<table>.+?) \((?<condition>.*)\)|(?<name>CREATE BLOOM FILTER))$", RegexOptions.Singleline)]
     private static partial Regex FilterPattern { get; }
 
-    [GeneratedRegex(@"^(?:(?<name>USING INDEX) (?<index>.+)|(?<name>USING ROWID SEARCH) ON TABLE (?<table>.+)) (?<name>FOR IN-OPERATOR)$", RegexOptions.Singleline)]
+    [GeneratedRegex("^(?:(?<name>USING INDEX) (?<index>.+)|(?<name>USING ROWID SEARCH) ON TABLE (?<table>.+)) (?<name>FOR IN-OPERATOR)$", RegexOptions.Singleline)]
     private static partial Regex InPattern { get; }
 
     [GeneratedRegex(@"^(?<name>MULTI-INDEX OR|INDEX [0-9]+|COMPOUND QUERY|LEFT-MOST SUBQUERY|UNION ALL|(?:UNION|INTERSECT|EXCEPT) USING TEMP B-TREE|MERGE \(.+\)|LEFT|RIGHT|SETUP|RECURSIVE STEP)$")]
     private static partial Regex UnionPattern { get; }
 
-    [GeneratedRegex(@"^(?<name>CO-ROUTINE|MATERIALIZE) (?<table>.+)$", RegexOptions.Singleline)]
+    [GeneratedRegex("^(?<name>CO-ROUTINE|MATERIALIZE) (?<table>.+)$", RegexOptions.Singleline)]
     private static partial Regex MaterializePattern { get; }
 
-    [GeneratedRegex(@"^(?<name>(?:CORRELATED )?SCALAR SUBQUERY [0-9]+)$")]
+    [GeneratedRegex("^(?<name>(?:CORRELATED )?SCALAR SUBQUERY [0-9]+)$")]
     private static partial Regex ScalarPattern { get; }
 
-    [GeneratedRegex(@"^(?<name>(?:REUSE )?(?:CORRELATED )?(?:LIST )?SUBQUERY [0-9]+)$")]
+    [GeneratedRegex("^(?<name>(?:REUSE )?(?:CORRELATED )?(?:LIST )?SUBQUERY [0-9]+)$")]
     private static partial Regex ListPattern { get; }
 
-    [GeneratedRegex(@"^(?<name>RIGHT-JOIN) (?<table>.+)$", RegexOptions.Singleline)]
+    [GeneratedRegex("^(?<name>RIGHT-JOIN) (?<table>.+)$", RegexOptions.Singleline)]
     private static partial Regex JoinPattern { get; }
 
     private static readonly (Regex Pattern, PlanKind Kind)[] Patterns =

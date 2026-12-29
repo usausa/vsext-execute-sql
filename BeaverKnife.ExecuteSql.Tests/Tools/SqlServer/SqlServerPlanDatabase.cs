@@ -4,8 +4,6 @@ using System.Security.Cryptography;
 
 using BeaverKnife.ExecuteSql.Core.Protocol;
 
-using Microsoft.Data.SqlClient;
-
 internal sealed class SqlServerPlanDatabase : IAsyncLifetime
 {
     private readonly string name = $"execute_sql_{Guid.NewGuid():N}";

@@ -154,7 +154,6 @@ internal sealed class SqlServerSession : IDatabaseSession
         }
         catch (Exception ex) when (ex is SqlException or InvalidOperationException)
         {
-            return;
         }
     }
 

@@ -8,7 +8,7 @@ public sealed class MySqlJsonReaderTests
     [Fact]
     public void StatementIsRead()
     {
-        const string Text =
+        const string text =
             """
             {"query_block": {"select_id": 1, "cost_info": {"query_cost": "1966.15"}, "table": {
               "update": true, "table_name": "t", "partitions": ["p0", "p1"], "access_type": "range", "key": "ix",
@@ -16,9 +16,9 @@ public sealed class MySqlJsonReaderTests
               "attached_condition": "((`d`.`t`.`a` = '(') and (`d`.`t`.`b` = 1))"}}}
             """;
 
-        var plan = MySqlJsonReader.Read(MySqlStatementReader.Read("-- a\nUPDATE t SET a = 1 ;")[0], Text)!;
+        var plan = MySqlJsonReader.Read(MySqlStatementReader.Read("-- a\nUPDATE t SET a = 1 ;")[0], text)!;
 
-        Assert.Equal((PlanMode.Estimated, "mysql-json", Text), (plan.Mode, plan.Format, plan.Raw));
+        Assert.Equal((PlanMode.Estimated, "mysql-json", text), (plan.Mode, plan.Format, plan.Raw));
         Assert.Equal(("UPDATE t SET a = 1", "UPDATE", 1966.15, null), (plan.Statement.Text, plan.Statement.Type, plan.Statement.Cost, plan.Statement.ElapsedMs));
         var root = plan.Statement.Root;
         Assert.Equal((0, PlanKind.Modify, "Update", new PlanObject { Table = "t" }), (root.Id, root.Kind, root.Name, root.Target));
