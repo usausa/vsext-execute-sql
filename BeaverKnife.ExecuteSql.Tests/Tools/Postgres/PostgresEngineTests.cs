@@ -17,6 +17,7 @@ public sealed class PostgresEngineTests
     [Theory]
     [InlineData(ConfirmMode.Never, "Host=db01;Password=a;secret=b", "Keyword 3 in the connection string is not supported. Enclose a value that contains ';' in double quotes.")]
     [InlineData(ConfirmMode.Changes, "Host=db01;Password=a;secret=b", "Keyword 3 in the connection string is not supported. Enclose a value that contains ';' in double quotes.")]
+    [InlineData(ConfirmMode.Never, "Host=db01;Password=a;secret=", "The connection string is invalid. Enclose a value that contains ';' in double quotes.")]
     [InlineData(ConfirmMode.Never, "Host=db01;Port=secret", "The value of 'port' in the connection string is invalid.")]
     [InlineData(ConfirmMode.Never, "Username=a;Password=secret", "'Host' is not set in the connection string.")]
     [InlineData(ConfirmMode.Changes, "Username=a;Password=secret", "'Host' is not set in the connection string.")]

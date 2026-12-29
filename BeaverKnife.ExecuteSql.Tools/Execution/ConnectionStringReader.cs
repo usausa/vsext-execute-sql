@@ -22,7 +22,7 @@ public static class ConnectionStringReader
             action();
             return true;
         }
-        catch (Exception ex) when (ex is ArgumentException or FormatException or OverflowException or InvalidCastException)
+        catch (Exception ex) when (ex is ArgumentException or FormatException or OverflowException or InvalidCastException or KeyNotFoundException)
         {
             return false;
         }
@@ -50,6 +50,6 @@ public static class ConnectionStringReader
             }
         }
 
-        return "The connection string is invalid.";
+        return $"The connection string is invalid. {QuoteHint}";
     }
 }

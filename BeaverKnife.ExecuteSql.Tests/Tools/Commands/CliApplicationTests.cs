@@ -51,10 +51,16 @@ public sealed class CliApplicationTests
     [Theory]
     [InlineData("Required command was not provided.")]
     [InlineData("Required argument 'file' missing for command: 'run'.", "run")]
-    [InlineData("Unrecognized command or argument 'b.sql'.", "run", "a.sql", "b.sql")]
+    [InlineData("Argument 3 is not recognized.", "run", "a.sql", "b.sql")]
+    [InlineData("Argument 3 is not recognized.", "run", "a.sql", "a.sql")]
+    [InlineData("Argument 3 is not recognized.", "run", "a.sql", "b", "--connection", "b")]
+    [InlineData("Argument 3 is not recognized.", "run", "-", "-")]
     [InlineData("Unrecognized option '--conection'.", "run", "--conection")]
+    [InlineData("Unrecognized option '--conection-string'.", "run", "--conection-string=Password=secret")]
     [InlineData("Unrecognized option '-x'.", "run", "-x")]
-    [InlineData("Unrecognized command or argument '--conection'.", "run", "a.sql", "--conection")]
+    [InlineData("Unrecognized option '--conection'.", "run", "a.sql", "--conection")]
+    [InlineData("Unrecognized option '--conection-string'.", "run", "a.sql", "--conection-string=Password=secret")]
+    [InlineData("Unrecognized option '--conection-string'.", "run", "a.sql", "--conection-string:secret")]
     [InlineData("Required argument missing for option: '--connection'.", "run", "a.sql", "--connection")]
     [InlineData("'--connection' cannot be used with '--connection-string'.", "run", "a.sql", "--connection", "a", "--connection-string", "b=c")]
     [InlineData("Invalid value for '--connection-string'. Format of the initialization string does not conform to specification starting at index 0.", "run", "a.sql", "--connection-string", "secret")]
@@ -66,13 +72,27 @@ public sealed class CliApplicationTests
     [InlineData("Required argument missing for option: '--plan'.", "run", "a.sql", "--plan")]
     [InlineData("'--plan' cannot be used with '--format csv'.", "run", "a.sql", "--plan", "actual", "--format", "csv")]
     [InlineData("'--plan' cannot be used with '--format tsv'.", "run", "a.sql", "--format", "tsv", "--plan", "estimated")]
-    [InlineData("Unrecognized command or argument 'a'.", "request", "a")]
+    [InlineData("Argument 2 is not recognized.", "request", "a")]
     public async Task InvalidArgumentsAreReported(string message, params string[] args)
     {
         var result = await new CliClient().RunAsync(engine, args);
 
         Assert.Equal(new CliResult(2, string.Empty, $"error: {message}{Environment.NewLine}"), result);
         Assert.Empty(engine.Calls);
+    }
+
+    [Theory]
+    [InlineData("run", "a.sql", "Password=secret")]
+    [InlineData("run", "a.sql", "--conection-string", "Password=secret")]
+    [InlineData("run", "a.sql", "--connection-string", "User", "ID=a;Password=secret")]
+    [InlineData("rnu", "a.sql", "--connection-string", "Password=secret")]
+    public async Task ValueOfUnrecognizedArgumentIsNotShown(params string[] args)
+    {
+        var result = await new CliClient().RunAsync(engine, args);
+
+        Assert.Equal((2, string.Empty), (result.ExitCode, result.Output));
+        Assert.Contains($"error: Argument {args.Length} is not recognized.", result.Error, StringComparison.Ordinal);
+        Assert.DoesNotContain("secret", result.Error, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -85,8 +105,8 @@ public sealed class CliApplicationTests
     }
 
     [Theory]
-    [InlineData("json", """{"results":[],"affected":[],"messages":[],"plans":[],"errors":[{"text":"Unrecognized command or argument 'b'."}],"status":"error","elapsedMs":0}""")]
-    [InlineData("ndjson", """{"event":"error","text":"Unrecognized command or argument 'b'."}""", """{"event":"end","status":"error","elapsedMs":0}""")]
+    [InlineData("json", """{"results":[],"affected":[],"messages":[],"plans":[],"errors":[{"text":"Argument 3 is not recognized."}],"status":"error","elapsedMs":0}""")]
+    [InlineData("ndjson", """{"event":"error","text":"Argument 3 is not recognized."}""", """{"event":"end","status":"error","elapsedMs":0}""")]
     public async Task InvalidArgumentsAreReportedInJson(string format, params string[] lines)
     {
         var result = await new CliClient().RunAsync(engine, "run", "a.sql", "b", "--format", format);

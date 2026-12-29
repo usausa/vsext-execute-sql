@@ -86,7 +86,7 @@ public sealed class CliApplication
         var parseResult = rootCommand.Parse(args);
         if (parseResult.Errors.Count > 0)
         {
-            return WriteArgumentErrors(parseResult);
+            return WriteArgumentErrors(parseResult, args);
         }
 
         var output = OutputWriter.Create(environment.OpenOutput());
@@ -114,14 +114,36 @@ public sealed class CliApplication
         }
     }
 
-    private int WriteArgumentErrors(ParseResult parseResult)
+    private int WriteArgumentErrors(ParseResult parseResult, string[] args)
     {
         var format = parseResult.GetResult(formatOption)?.Tokens is [{ Value: var value }] ? value : OutputFormats.Table;
         using var error = OutputWriter.Create(environment.OpenError());
         using var output = OutputFactory.Create(format, environment.OpenOutput(), new MessageWriter(error, string.Empty));
-        output.WriteFailure(parseResult.Errors.Select(static x => new ErrorEvent(null, x.Message)));
+        output.WriteFailure(FindArgumentErrors(parseResult, args).Select(static x => new ErrorEvent(null, x)));
         return ExitCodes.Error;
     }
+
+    private IEnumerable<string> FindArgumentErrors(ParseResult parseResult, string[] args)
+    {
+        var count = 0;
+        for (var i = 0; i < args.Length; i++)
+        {
+            var current = rootCommand.Parse(args[..(i + 1)]).UnmatchedTokens.Count;
+            if (current > count)
+            {
+                yield return args[i] is ['-', _, ..] ? CreateOptionError(args[i]) : $"Argument {i + 1} is not recognized.";
+            }
+
+            count = current;
+        }
+
+        foreach (var error in parseResult.Errors.Where(x => !parseResult.UnmatchedTokens.Any(token => x.Message.Contains($"'{token}'", StringComparison.Ordinal))))
+        {
+            yield return error.Message;
+        }
+    }
+
+    private static string CreateOptionError(string value) => $"Unrecognized option '{value.Split('=', ':')[0]}'.";
 
     private static string GetToolVersion()
     {
@@ -157,7 +179,7 @@ public sealed class CliApplication
     {
         if ((result.Tokens is [{ Value: { Length: > 1 } value }]) && value.StartsWith('-'))
         {
-            result.AddError($"Unrecognized option '{value}'.");
+            result.AddError(CreateOptionError(value));
         }
     }
 
