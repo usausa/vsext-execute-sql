@@ -12,6 +12,8 @@ internal sealed class PostgresSession : IDatabaseSession
 {
     public const string ClientEncoding = "UTF8";
 
+    private const int MaxCommandTimeout = 4294967;
+
     private readonly NpgsqlDataSource dataSource;
 
     private readonly NpgsqlConnection connection;
@@ -108,7 +110,7 @@ internal sealed class PostgresSession : IDatabaseSession
     {
         var command = connection.CreateCommand();
         command.AllResultTypesAreUnknown = true;
-        command.CommandTimeout = options.CommandTimeout;
+        command.CommandTimeout = Math.Min(options.CommandTimeout, MaxCommandTimeout);
 #pragma warning disable CA2100
         command.CommandText = text;
 #pragma warning restore CA2100

@@ -245,6 +245,18 @@ public sealed class PostgresSessionTests
     }
 
     [Theory]
+    [InlineData(4294967)]
+    [InlineData(4294968)]
+    [InlineData(Int32.MaxValue)]
+    public async Task LongTimeoutIsAccepted(int commandTimeout)
+    {
+        var result = await PostgresClient.RunAsync("SELECT 'a';", commandTimeout: commandTimeout);
+
+        Assert.Equal(0, result.ExitCode);
+        Assert.Equal([["a"]], Assert.Single(result.Events.OfType<RowsEvent>()).Rows);
+    }
+
+    [Theory]
     [InlineData("SELECT generate_series(1, 100000000);", 0)]
     [InlineData("SELECT count(*) FROM pg_attribute a, pg_attribute b, pg_attribute c WHERE a.attname || b.attname <> c.attname;", 0)]
     [InlineData("SELECT CASE WHEN n > 2 THEN pg_sleep(60) END FROM generate_series(1, 3) n;", 0)]

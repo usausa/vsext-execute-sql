@@ -138,7 +138,7 @@
         "code": { "type": "string" },
         "text": { "type": "string" },
         "line": { "$ref": "#/$defs/positiveInteger" },
-        "column": { "$ref": "#/$defs/positiveInteger" }
+        "column": { "$ref": "#/$defs/positiveInteger", "description": "Column in UTF-16 code units." }
       },
       "dependentRequired": {
         "line": [ "column" ],
