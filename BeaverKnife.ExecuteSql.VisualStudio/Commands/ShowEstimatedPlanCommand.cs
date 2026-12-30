@@ -23,6 +23,7 @@ internal sealed class ShowEstimatedPlanCommand : Command
     public override CommandConfiguration CommandConfiguration { get; } = new(DisplayNameKey)
     {
         Icon = new CommandIconConfiguration(ImageMoniker.KnownValues.ShowCallGraph, IconSettings.IconAndText),
+        Shortcuts = [new CommandShortcutConfiguration(ModifierKey.LeftAlt, Key.X)],
         EnabledWhen = DocumentConstraints.ActiveSql
     };
 

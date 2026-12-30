@@ -23,6 +23,7 @@ internal sealed class ExecuteWithActualPlanCommand : Command
     public override CommandConfiguration CommandConfiguration { get; } = new(DisplayNameKey)
     {
         Icon = new CommandIconConfiguration(ImageMoniker.KnownValues.RunQuery, IconSettings.IconAndText),
+        Shortcuts = [new CommandShortcutConfiguration(ModifierKey.ShiftLeftAlt, Key.X)],
         EnabledWhen = DocumentConstraints.ActiveSql
     };
 

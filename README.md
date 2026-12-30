@@ -33,8 +33,8 @@ For Visual Studio 2026 18.12 or later (x64 and Arm64). The .NET 10 SDK or later 
 | Command | Description |
 |---|---|
 | `Execute SQL` (`Alt+Q`) | Execute the selected text, or the whole file |
-| `Show Estimated SQL Plan` | Show the plans without executing the SQL |
-| `Execute SQL with Actual Plan` | Execute the SQL and show the plans with the actual rows and times. Changes are kept |
+| `Show Estimated SQL Plan` (`Alt+X`) | Show the plans without executing the SQL |
+| `Execute SQL with Actual Plan` (`Shift+Alt+X`) | Execute the SQL and show the plans with the actual rows and times. Changes are kept |
 | `Cancel SQL Execution` | Cancel the execution |
 | `Change SQL Connection` | Select another connection |
 
@@ -192,6 +192,6 @@ execute-sql-postgres run query.sql --connection-string 'Host=localhost;Database=
 - SQLite files are not created. Add `Mode=ReadWriteCreate` to the connection string to create them.
 - Commands of other tools, such as `:setvar` and `\d`, are not supported. `GO` of SQL Server and `DELIMITER` of MySQL are supported.
 - Files other than UTF-8 and UTF-16 with BOM are not supported, except documents open in Visual Studio.
-- `Alt+Q` may not work when Visual Studio starts together with a `.sql` file or a solution without projects. Use the menu, or start Visual Studio first and then open the file.
+- The shortcuts may not work when Visual Studio starts together with a `.sql` file or a solution without projects. Use the menu, or start Visual Studio first and then open the file.
 - After Save As or a rename, close the file and open it again to execute it.
 - On Windows, `cmd` asks `Terminate batch job (Y/N)?` after `Ctrl+C` in the command line. Either answer ends the command.
